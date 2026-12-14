@@ -10,13 +10,21 @@ const L = (name, desc, rules, o = {}) => ({ name, desc, rules, labels: true, sw:
 const LEVELS = [
   L('Colors', 'Sort by color', ['color'], { ms: 2500 }),
   L('Shapes', 'Sort by shape', ['shape'], { ms: 2500 }),
+  L('Counts', 'Sort by odd or even count', ['count'], { ms: 2500 }),
   L('Switch', 'The rule changes. Watch the label', ['color', 'shape'], { sw: .2, ms: 2500 }),
+  L('Switch faster', 'Less time per card', ['color', 'shape'], { sw: .25, ms: 2000 }),
   L('Quick switch', 'Rules change more often', ['color', 'shape'], { sw: .4, ms: 2000 }),
   L('Count in', 'A third rule: odd or even count', ['color', 'shape', 'count']),
-  L('From memory', 'Button labels hidden', ['color', 'shape'], { labels: false, ms: 2000 }),
+  L('Count in, faster', 'Three rules, less time', ['color', 'shape', 'count'], { sw: .35, ms: 1800 }),
+  L('From memory', 'Button labels hidden', ['color', 'shape'], { labels: false, ms: 2200 }),
+  L('Memory sprint', 'No labels, less time', ['color', 'shape'], { labels: false, sw: .4, ms: 1700 }),
   L('Three from memory', 'Three rules, no labels', ['color', 'shape', 'count'], { labels: false, ms: 2000 }),
-  L('Flip', '⇄ means swap sides', ['color', 'shape', 'count'], { labels: false, flip: .2, ms: 2200 }),
+  L('First flip', '⇄ means swap sides', ['color', 'shape'], { flip: .2, ms: 2400 }),
+  L('Flip', 'Swap sides, no labels', ['color', 'shape', 'count'], { labels: false, flip: .2, ms: 2200 }),
+  L('Flip often', 'Swaps come more often', ['color', 'shape', 'count'], { labels: false, flip: .35, ms: 2200 }),
+  L('Storm', 'Rules and flips, fast', ['color', 'shape', 'count'], { labels: false, flip: .25, sw: .4, ms: 1800 }),
   L('Lightning', 'Everything, fast', ['color', 'shape', 'count'], { labels: false, flip: .25, sw: .4, ms: 1500 }),
+  L('Thunder', 'Everything, faster', ['color', 'shape', 'count'], { labels: false, flip: .3, sw: .5, ms: 1300 }),
 ];
 const TRIALS = 40;
 

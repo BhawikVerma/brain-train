@@ -58,10 +58,18 @@ export function generate(size, density) {
 const LEVELS = [
   { name: '5×5 Warm-up', desc: 'Numbers show runs of filled squares', size: 5, d: .65, par: 40 },
   { name: '5×5', desc: 'Sparser grids', size: 5, d: .5, par: 50 },
+  { name: '6×6', desc: 'A little bigger', size: 6, d: .62, par: 65 },
+  { name: '6×6 Sparse', desc: 'More empty squares', size: 6, d: .52, par: 75 },
   { name: '7×7', desc: 'Start from the biggest clues', size: 7, d: .6, par: 90 },
+  { name: '7×7 Sparse', desc: 'Small clues need care', size: 7, d: .52, par: 105 },
   { name: '8×8', desc: 'Mark empty squares with ×', size: 8, d: .55, par: 130 },
+  { name: '9×9', desc: 'Overlap the long runs', size: 9, d: .58, par: 170 },
   { name: '10×10', desc: 'Work rows and columns together', size: 10, d: .58, par: 210 },
-  { name: '12×12', desc: 'Long-run logic', size: 12, d: .56, par: 300 },
+  { name: '10×10 Sparse', desc: 'Fewer filled squares', size: 10, d: .52, par: 240 },
+  { name: '11×11', desc: 'Long-run logic', size: 11, d: .57, par: 260 },
+  { name: '12×12', desc: 'Keep your crosses tidy', size: 12, d: .56, par: 300 },
+  { name: '13×13', desc: 'Patience pays', size: 13, d: .56, par: 360 },
+  { name: '14×14', desc: 'Almost the big one', size: 14, d: .56, par: 420 },
   { name: '15×15', desc: 'The big one', size: 15, d: .56, par: 480 },
 ];
 

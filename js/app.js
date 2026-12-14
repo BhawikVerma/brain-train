@@ -1,4 +1,4 @@
-import { h, icon, starSvg, shuffle } from './util.js';
+import { h, icon, starSvg, shuffle, migrateStars } from './util.js';
 import chess from './games/chess.js';
 import sudoku from './games/sudoku.js';
 import nonogram from './games/nonogram.js';
@@ -16,6 +16,15 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { S = {}; }
 S.stars ??= {}; S.streak ??= { last: '', count: 0 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+if (!S.v) { // v1 -> v2: every game got more levels; keep earned progress on the matching new levels
+  const LAST = {
+    chess: [...Array(12)].map((_, c) => 3 * c + 2), unblock: [...Array(7)].map((_, b) => 2 * b + 1),
+    sudoku: [0, 2, 4, 6, 8, 10, 12, 14], nonogram: [0, 1, 4, 6, 8, 11, 14],
+    switch: [0, 2, 4, 5, 7, 9, 11, 14, 15], nback: [2, 5, 7, 11, 12, 14, 14, 16, 17],
+  };
+  for (const [id, last] of Object.entries(LAST)) if (S.stars[id]) S.stars[id] = migrateStars(S.stars[id], last);
+  S.v = 2; save();
+}
 const day = (d = new Date()) => d.toLocaleDateString('en-CA'); // YYYY-MM-DD local
 const stars = id => S.stars[id] ??= [];
 const unlocked = (id, i) => i === 0 || (stars(id)[i - 1] || 0) > 0;

@@ -192,3 +192,14 @@ p { margin: 8px 0 0; }
 .nb-btns .btn.hit { background: var(--good); color: #fff; }
 .nb-btns .btn.fa { background: var(--bad); color: #fff; }
 .nb-btns .btn.miss { box-shadow: inset 0 0 0 3px var(--star); }
+.nb div.ghost { box-shadow: inset 0 0 0 3px var(--c); outline: 2px dashed var(--c); outline-offset: -8px; }
+.nb-fb { min-height: 22px; font-weight: 600; }
+.nb-fb.good, .nb-ex .good { color: var(--good); } .nb-fb.bad { color: var(--bad); } .nb-fb.warn { color: var(--star); }
+.nb-ex .strong { color: var(--c); font-weight: 700; }
+.nb-intro { width: min(100%, 480px); display: flex; flex-direction: column; gap: 12px; line-height: 1.45; }
+.nb-intro p { margin: 0; }
+.nb-ex { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; }
+.nb-ex-step { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.nb-mini { display: grid; grid-template-columns: repeat(3, 14px); gap: 3px; }
+.nb-mini i { width: 14px; height: 14px; border-radius: 4px; background: var(--sunk); }
+.nb-mini i.on { background: var(--c); }

@@ -18,7 +18,7 @@ export function applyMove(b, uci) {
 }
 
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-const PER = 5;
+const PER = 5, TIERS = ['I', 'II', 'III'];
 let data;
 
 export default {
@@ -27,14 +27,18 @@ export default {
   levels: [
     'Mate in 1', 'Free material', 'Forks', 'Pins', 'Skewers', 'Mate in 2', 'Discovered attacks',
     'Back-rank mates', 'Deflection', 'Sacrifices', 'Mate in 3', 'Master tactics',
-  ].map((name, i) => ({ name, desc: ['Find the checkmate', 'Spot the undefended piece', 'Attack two pieces at once', 'Freeze a piece in place', 'Attack through a piece', 'Two-move checkmates', 'Move one piece, unmask another', 'Exploit a trapped king', 'Lure defenders away', 'Give material to win more', 'Three-move checkmates', 'Rated 2000+'][i] + ` · ${PER} puzzles` })),
+  ].flatMap((name, i) => TIERS.map((t, tier) => ({ name: `${name} ${t}`, chapter: i, tier, desc: ['Find the checkmate', 'Spot the undefended piece', 'Attack two pieces at once', 'Freeze a piece in place', 'Attack through a piece', 'Two-move checkmates', 'Move one piece, unmask another', 'Exploit a trapped king', 'Lure defenders away', 'Give material to win more', 'Three-move checkmates', 'Rated 2000+'][i] + ` · ${['easier', 'medium', 'harder'][tier]} · ${PER} puzzles` }))),
   play(stage, lvl, api) {
     let alive = true;
     const dots = h('div', { class: 'dots' }), prompt = h('div', { class: 'prompt' }, 'Loading…');
     const board = h('div', { class: 'chess board' });
     const nextBtn = h('button', { class: 'btn', style: { visibility: 'hidden', maxWidth: '480px' } }, 'Next puzzle');
     stage.append(dots, board, prompt, nextBtn);
-    (data ??= fetch('data/chess.json').then(r => r.json())).then(d => alive && run(shuffle(d[lvl].puzzles.slice()).slice(0, PER)));
+    (data ??= fetch('data/chess.json').then(r => r.json())).then(d => {
+      // Puzzles are stored sorted by rating, so each tier takes the next third of its chapter.
+      const { chapter, tier } = this.levels[lvl], ps = d[chapter].puzzles, k = ps.length / TIERS.length;
+      if (alive) run(shuffle(ps.slice(tier * k, (tier + 1) * k)).slice(0, PER));
+    });
 
     function run(list) {
       const res = [];

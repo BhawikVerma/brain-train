@@ -48,3 +48,11 @@ export function stopwatch(api) {
   tick(); api.interval(tick, 1000);
   return () => (Date.now() - t0) / 1000;
 }
+
+// Level lists grew in v2. last[k] = new index of the last level equivalent to old level k.
+// Old stars are copied to every new level up to that index, so the unlock chain stays intact.
+export function migrateStars(old = [], last) {
+  const s = [];
+  old.forEach((n, k) => { if (n && last[k] != null) for (let j = 0; j <= last[k]; j++) s[j] = Math.max(s[j] || 0, n); });
+  return s;
+}

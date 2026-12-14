@@ -45,7 +45,12 @@ const LEVELS = [
   { name: 'Gridlock', desc: 'Think before you slide' },
   { name: 'Deadlock', desc: 'Very deep puzzles' },
   { name: 'Grandmaster', desc: 'The hardest the solver found' },
-].map((l, i) => ({ ...l, desc: `${l.desc} · ${BUCKETS[i][0]}+ moves` }));
+].flatMap((l, i) => ['I', 'II'].map((t, half) => ({ ...l, name: `${l.name} ${t}`, bucket: i, half, desc: `${l.desc} · ${BUCKETS[i][0]}+ moves` })));
+// Each bucket feeds two levels: the easier half, then the harder half (by optimal move count).
+export const puzzlesFor = (b, { bucket, half }) => {
+  const s = b[bucket].slice().sort((x, y) => x.opt - y.opt), mid = s.length >> 1;
+  return half ? s.slice(mid) : s.slice(0, mid);
+};
 
 let bank;
 const PALETTE = ['#5D6B98', '#4F9A76', '#9A6FA6', '#D9A441', '#4F8FA6', '#8A9A5B', '#B47E5B', '#6F7BB8', '#A6566F'];
@@ -59,7 +64,7 @@ export default {
     const movesEl = h('div', { class: 'prompt' });
     stage.append(movesEl, board);
     let alive = true;
-    (bank ??= fetch('data/unblock.json').then(r => r.json())).then(b => { if (alive) start(pick(b[lvl])); });
+    (bank ??= fetch('data/unblock.json').then(r => r.json())).then(b => { if (alive) start(pick(puzzlesFor(b, LEVELS[lvl]))); });
 
     function start({ opt, cars: init }) {
       let cars = init.map(c => c.slice()), moves = 0;
