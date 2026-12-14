@@ -34,4 +34,21 @@ for (const ch of chess) for (const [fen, moves] of ch.puzzles) {
 console.log(`chess: ${n} puzzles replay cleanly`);
 const seq = sequence(1000, 2, 9), rate = seq.filter((v, i) => i >= 2 && v === seq[i - 2]).length / 998;
 assert.ok(rate > .22 && rate < .38, `n-back match rate ${rate}`);
+
+// v2: every level of every game must produce a playable round.
+const { default: sudokuGame } = await import('../app/js/games/sudoku.js');
+for (const l of sudokuGame.levels) { const t = Date.now(), { puz } = sudoku(l.n, l.givens); assert.equal(countSolutions(puz, l.n), 1); assert.ok(Date.now() - t < 3000, `${l.name} slow`); }
+const { default: nonoGame } = await import('../app/js/games/nonogram.js');
+for (const l of nonoGame.levels) { const t = Date.now(); nono(l.size, l.d); assert.ok(Date.now() - t < 3000, `${l.name} slow: ${Date.now() - t}ms`); }
+const { default: ubGame, puzzlesFor } = await import('../app/js/games/unblock.js');
+for (const l of ubGame.levels) assert.ok(puzzlesFor(bank, l).length >= 10, l.name);
+const { default: chessGame } = await import('../app/js/games/chess.js');
+const chessData = JSON.parse(fs.readFileSync(new URL('../app/data/chess.json', import.meta.url)));
+for (const l of chessGame.levels) assert.ok(chessData[l.chapter].puzzles.length / 3 >= 5, l.name);
+const { default: nbGame } = await import('../app/js/games/nback.js');
+const { default: swGame } = await import('../app/js/games/switch.js');
+const { migrateStars } = await import('../app/js/util.js');
+assert.deepEqual(migrateStars([3, 1], [2, 5]), [3, 3, 3, 1, 1, 1]);
+assert.deepEqual(migrateStars([2, 0], [1, 3]), [2, 2]); // unpassed old level stays locked
+console.log('levels:', [chessGame, sudokuGame, nonoGame, ubGame, swGame, nbGame].map(g => `${g.id} ${g.levels.length}`).join(', '));
 console.log('all checks passed');

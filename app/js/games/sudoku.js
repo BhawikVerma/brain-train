@@ -52,12 +52,19 @@ export function generate(n, givens) {
 
 const LEVELS = [
   { name: '4×4 Warm-up', desc: 'Fill rows, columns and boxes with 1–4', n: 4, givens: 8 },
-  { name: '4×4', desc: 'Fewer clues', n: 4, givens: 5 },
-  { name: '6×6 Easy', desc: 'Numbers 1–6, 2×3 boxes', n: 6, givens: 18 },
-  { name: '6×6', desc: 'Fewer clues', n: 6, givens: 12 },
-  { name: '9×9 Easy', desc: 'The classic grid', n: 9, givens: 40 },
-  { name: '9×9 Medium', desc: 'Use notes to track options', n: 9, givens: 32 },
-  { name: '9×9 Hard', desc: 'Look for pairs and hidden singles', n: 9, givens: 27 },
+  { name: '4×4', desc: 'Fewer clues', n: 4, givens: 6 },
+  { name: '4×4 Sparse', desc: 'Almost empty', n: 4, givens: 5 },
+  { name: '6×6 Starter', desc: 'Numbers 1–6, 2×3 boxes', n: 6, givens: 20 },
+  { name: '6×6 Easy', desc: 'Scan each box for the gap', n: 6, givens: 17 },
+  { name: '6×6', desc: 'Fewer clues', n: 6, givens: 14 },
+  { name: '6×6 Hard', desc: 'Cross-check rows and columns', n: 6, givens: 12 },
+  { name: '9×9 Starter', desc: 'The classic grid, lots of help', n: 9, givens: 45 },
+  { name: '9×9 Easy', desc: 'Find the obvious singles', n: 9, givens: 40 },
+  { name: '9×9 Steady', desc: 'Use notes to track options', n: 9, givens: 36 },
+  { name: '9×9 Medium', desc: 'Notes start to matter', n: 9, givens: 32 },
+  { name: '9×9 Tricky', desc: 'Look for hidden singles', n: 9, givens: 29 },
+  { name: '9×9 Hard', desc: 'Look for pairs', n: 9, givens: 27 },
+  { name: '9×9 Very hard', desc: 'Long chains of logic', n: 9, givens: 25 },
   { name: '9×9 Expert', desc: 'As few clues as it gets', n: 9, givens: 22 },
 ];
 
