@@ -1,4 +1,4 @@
-import { h, icon, pick, fmtTime, stopwatch } from '../util.js';
+import { h, icon, rnd, shuffle, fmtTime, stopwatch, buzz } from '../util.js';
 
 // Board is 6×6; car = [row, col, len, horiz]; car 0 is the target (row 2, horizontal) exiting right.
 const N = 6;
@@ -45,7 +45,8 @@ const LEVELS = [
   { name: 'Gridlock', desc: 'Think before you slide' },
   { name: 'Deadlock', desc: 'Very deep puzzles' },
   { name: 'Grandmaster', desc: 'The hardest the solver found' },
-].flatMap((l, i) => ['I', 'II'].map((t, half) => ({ ...l, name: `${l.name} ${t}`, bucket: i, half, desc: `${l.desc} · ${BUCKETS[i][0]}+ moves` })));
+].flatMap((l, i) => ['I', 'II'].map((t, half) => ({ ...l, name: `${l.name} ${t}`, bucket: i, half, desc: `${l.desc} · ${BUCKETS[i][0]}+ moves` })))
+  .slice(4); // hard only: drop the 2–7 move buckets (app.js shifts saved stars by `dropped`)
 // Each bucket feeds two levels: the easier half, then the harder half (by optimal move count).
 export const puzzlesFor = (b, { bucket, half }) => {
   const s = b[bucket].slice().sort((x, y) => x.opt - y.opt), mid = s.length >> 1;
@@ -53,26 +54,34 @@ export const puzzlesFor = (b, { bucket, half }) => {
 };
 
 let bank;
-const PALETTE = ['#5D6B98', '#4F9A76', '#9A6FA6', '#D9A441', '#4F8FA6', '#8A9A5B', '#B47E5B', '#6F7BB8', '#A6566F'];
+const PALETTE = ['#7C9BFF', '#4ADE80', '#B794F6', '#38C6F4', '#2DD4BF', '#A3E635', '#F9A8D4', '#C4B5FD', '#FDE68A', '#93C5FD'];
+// Upside-down copy of a board: same puzzle, new look. Target row 2 becomes row 3.
+export const mirror = cars => cars.map(([r, c, l, hz]) => [hz ? N - 1 - r : N - r - l, c, l, hz]);
 
 export default {
-  id: 'unblock', name: 'Unblock', category: 'Planning', color: '#D9A441',
+  id: 'unblock', name: 'Unblock', category: 'Planning', color: '#FF9F43',
   about: 'Slide cars along their lanes to clear a path for the red car. Fewer moves earn more stars.',
-  levels: LEVELS,
+  levels: LEVELS, dropped: 4,
   play(stage, lvl, api) {
     const board = h('div', { class: 'rh board' });
     const movesEl = h('div', { class: 'prompt' });
     stage.append(movesEl, board);
     let alive = true;
-    (bank ??= fetch('data/unblock.json').then(r => r.json())).then(b => { if (alive) start(pick(puzzlesFor(b, LEVELS[lvl]))); });
+    // Draw the puzzle choice now: the seeded RNG must not depend on when the fetch resolves.
+    const k = rnd(1e9), flip = rnd(2), colors = shuffle(PALETTE.slice());
+    (bank ??= fetch('data/unblock.json').then(r => r.json())).then(b => {
+      if (!alive) return;
+      const list = puzzlesFor(b, LEVELS[lvl]), p = list[k % list.length];
+      start({ opt: p.opt, cars: flip ? mirror(p.cars) : p.cars });
+    });
 
     function start({ opt, cars: init }) {
       let cars = init.map(c => c.slice()), moves = 0;
       const hist = [];
       const elapsed = stopwatch(api);
-      board.append(h('div', { class: 'exit', style: { top: `${(2 / N) * 100 + 2}%`, height: `${100 / N - 4}%` } }));
+      board.append(h('div', { class: 'exit', style: { top: `${(cars[0][0] / N) * 100 + 2}%`, height: `${100 / N - 4}%` } }));
       const els = cars.map((c, i) => {
-        const el = h('div', { class: 'car' + (i === 0 ? ' target' : ''), style: { background: PALETTE[i % PALETTE.length] } });
+        const el = h('div', { class: 'car ' + (c[3] ? 'hz' : 'vt') + (i === 0 ? ' target' : ''), style: { '--car': colors[i % colors.length] } });
         board.append(el); return el;
       });
       const pad = 0.6; // % gap around cars
@@ -80,7 +89,7 @@ export default {
         left: `${c / N * 100 + pad}%`, top: `${r / N * 100 + pad}%`,
         width: `${(hz ? l : 1) / N * 100 - pad * 2}%`, height: `${(hz ? 1 : l) / N * 100 - pad * 2}%`, transform: '',
       }));
-      const info = () => { movesEl.textContent = `Moves ${moves} · best ${opt}`; };
+      const info = () => { movesEl.textContent = `Moves ${moves} · par ${opt}`; };
       place(); info();
 
       els.forEach((el, i) => el.addEventListener('pointerdown', e => {
@@ -102,7 +111,7 @@ export default {
         const end = () => {
           el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
           el.classList.remove('drag');
-          if (pos !== p0) { hist.push(cars.map(x => x.slice())); cars[i][hz ? 1 : 0] = pos; moves++; }
+          if (pos !== p0) { hist.push(cars.map(x => x.slice())); cars[i][hz ? 1 : 0] = pos; moves++; buzz(8); }
           place(); info();
           if (solved(cars)) {
             els[0].style.transform = `translateX(${board.clientWidth}px)`; els[0].style.transition = 'transform .4s ease-in';

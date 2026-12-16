@@ -1,4 +1,4 @@
-import { h, shuffle } from '../util.js';
+import { h, shuffle, rnd, seed, buzz } from '../util.js';
 
 // Board: array of 64, index = row*8+col, row 0 = rank 8. Pieces as FEN letters ('' = empty).
 export function parseFen(fen) {
@@ -22,21 +22,25 @@ const PER = 5, TIERS = ['I', 'II', 'III'];
 let data;
 
 export default {
-  id: 'chess', name: 'Chess tactics', category: 'Strategy', color: '#5D6B98',
+  id: 'chess', name: 'Chess tactics', category: 'Strategy', color: '#7C9BFF',
   about: 'Real puzzles from rated games, grouped by tactic. Each chapter teaches one idea, from mate-in-1 to master tactics.',
   levels: [
     'Mate in 1', 'Free material', 'Forks', 'Pins', 'Skewers', 'Mate in 2', 'Discovered attacks',
     'Back-rank mates', 'Deflection', 'Sacrifices', 'Mate in 3', 'Master tactics',
-  ].flatMap((name, i) => TIERS.map((t, tier) => ({ name: `${name} ${t}`, chapter: i, tier, desc: ['Find the checkmate', 'Spot the undefended piece', 'Attack two pieces at once', 'Freeze a piece in place', 'Attack through a piece', 'Two-move checkmates', 'Move one piece, unmask another', 'Exploit a trapped king', 'Lure defenders away', 'Give material to win more', 'Three-move checkmates', 'Rated 2000+'][i] + ` · ${['easier', 'medium', 'harder'][tier]} · ${PER} puzzles` }))),
+  ].flatMap((name, i) => TIERS.map((t, tier) => ({ name: `${name} ${t}`, chapter: i, tier, desc: ['Find the checkmate', 'Spot the undefended piece', 'Attack two pieces at once', 'Freeze a piece in place', 'Attack through a piece', 'Two-move checkmates', 'Move one piece, unmask another', 'Exploit a trapped king', 'Lure defenders away', 'Give material to win more', 'Three-move checkmates', 'Rated 2000+'][i] + ` · ${['easier', 'medium', 'harder'][tier]} · ${PER} puzzles` })))
+    .slice(6), dropped: 6, // hard only: Mate in 1 and Free material removed (app.js shifts saved stars)
   play(stage, lvl, api) {
     let alive = true;
     const dots = h('div', { class: 'dots' }), prompt = h('div', { class: 'prompt' }, 'Loading…');
     const board = h('div', { class: 'chess board' });
+    const oppTag = h('div', { class: 'side' }), meTag = h('div', { class: 'side me' });
     const nextBtn = h('button', { class: 'btn', style: { visibility: 'hidden', maxWidth: '480px' } }, 'Next puzzle');
-    stage.append(dots, board, prompt, nextBtn);
+    stage.append(dots, oppTag, board, meTag, prompt, nextBtn);
+    const s0 = rnd(2 ** 31); // taken now so the puzzle set doesn't depend on fetch timing
     (data ??= fetch('data/chess.json').then(r => r.json())).then(d => {
       // Puzzles are stored sorted by rating, so each tier takes the next third of its chapter.
       const { chapter, tier } = this.levels[lvl], ps = d[chapter].puzzles, k = ps.length / TIERS.length;
+      seed(s0);
       if (alive) run(shuffle(ps.slice(tier * k, (tier + 1) * k)).slice(0, PER));
     });
 
@@ -77,15 +81,18 @@ export default {
           const el = at[i], p = b[i];
           el.classList.toggle('last', last.includes(i)); el.classList.toggle('sel', i === sel);
           el.querySelector('.pc')?.remove();
-          if (p) el.prepend(h('span', { class: 'pc ' + (p === p.toUpperCase() ? 'w' : 'b') }, GLYPH[p.toLowerCase()] + '︎'));
+          if (p) el.prepend(h('span', { class: 'pc ' + (p === p.toUpperCase() ? 'w' : 'b') + (mine(i) ? ' me' : '') }, GLYPH[p.toLowerCase()] + '︎'));
         }
       };
       const mine = i => b[i] && (b[i] === b[i].toUpperCase()) === youWhite;
       const opp = () => { last = applyMove(b, moves[ply++]); draw(); };
-      prompt.textContent = `You play ${youWhite ? 'White' : 'Black'} · find the best move`;
+      const side = (el, white, who) => el.replaceChildren(h('i', { class: 'swatch ' + (white ? 'w' : 'b') }), `${who} · ${white ? 'White' : 'Black'}`);
+      side(oppTag, !youWhite, 'Opponent'); side(meTag, youWhite, 'You');
+      board.classList.toggle('me-b', !youWhite);
+      prompt.textContent = 'Watch their move, then find the best reply';
       draw();
       let busy = true;
-      api.timeout(() => { opp(); busy = false; }, 600);
+      api.timeout(() => { opp(); busy = false; prompt.textContent = 'Your move'; }, 600);
 
       function tap(i) {
         if (busy) return;
@@ -96,10 +103,11 @@ export default {
         if (sq(want.slice(0, 2)) === tried && sq(want.slice(2, 4)) === i) {
           // shortcut: only the puzzle's line is accepted (Lichess puzzles have one best move, except rare alternative mates)
           last = applyMove(b, want); ply++; draw();
+          buzz(12);
           if (ply === moves.length) { busy = true; board.classList.add('flash-good'); prompt.textContent = 'Solved!'; api.timeout(() => { board.classList.remove('flash-good'); done(true); }, 300); }
           else { busy = true; api.timeout(() => { opp(); busy = false; }, 450); }
         } else {
-          busy = true; draw();
+          busy = true; draw(); buzz([30, 40, 30]);
           board.classList.remove('flash-bad'); void board.offsetWidth; board.classList.add('flash-bad');
           prompt.textContent = 'Not this time. Here is the solution.';
           const show = () => {

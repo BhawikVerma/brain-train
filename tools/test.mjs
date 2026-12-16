@@ -51,4 +51,32 @@ const { migrateStars } = await import('../app/js/util.js');
 assert.deepEqual(migrateStars([3, 1], [2, 5]), [3, 3, 3, 1, 1, 1]);
 assert.deepEqual(migrateStars([2, 0], [1, 3]), [2, 2]); // unpassed old level stays locked
 console.log('levels:', [chessGame, sudokuGame, nonoGame, ubGame, swGame, nbGame].map(g => `${g.id} ${g.levels.length}`).join(', '));
+
+// v3: seeded replays, mirrored unblock boards, rare-finds data.
+const { seed, rand } = await import('../app/js/util.js');
+seed(42); const g1 = sudoku(9, 25).puz.join(); seed(42); const g2 = sudoku(9, 25).puz.join();
+assert.equal(g1, g2, 'same seed must give the same sudoku');
+seed(7); const r1 = rand(); seed(7); assert.equal(rand(), r1);
+const { mirror } = await import('../app/js/games/unblock.js');
+for (const p of bank[3].slice(0, 5)) assert.equal(solve(mirror(p.cars)), p.opt, 'mirrored board keeps its optimum');
+const { default: CATS } = await import('../app/js/games/rare-data.js');
+const { parse, find, norm } = await import('../app/js/games/rare.js');
+for (const c of CATS) {
+  const items = parse(c), keys = items.flatMap(i => i.keys);
+  assert.equal(new Set(keys).size, keys.length, `duplicate answer in ${c.q}: ${keys.filter((k, i) => keys.indexOf(k) !== i)}`);
+  assert.ok(items.every(i => i.keys.every(Boolean)), `empty answer in ${c.q}`);
+}
+const el = parse(CATS.find(c => c.q === 'Chemical elements'));
+assert.equal(el.length, 118, `elements: ${el.length}`);
+assert.equal(find(el, 'Aluminum').show, 'Aluminium'); assert.equal(find(el, 'tungstem').show, 'Tungsten'); assert.equal(find(el, 'xyz'), null);
+const pl = parse(CATS.find(c => c.q === 'Programming languages'));
+assert.equal(find(pl, 'C++').show, 'C++'); assert.equal(find(pl, 'c#').show, 'C#'); assert.equal(find(pl, 'c').show, 'C');
+assert.equal(norm("Côte d'Ivoire"), 'cotedivoire');
+assert.equal(parse(CATS.find(c => c.q.startsWith('Indian'))).length, 36);
+assert.equal(parse(CATS.find(c => c.q === 'Countries in Africa')).length, 54);
+const { default: trailGame } = await import('../app/js/games/trail.js');
+const { default: digitsGame } = await import('../app/js/games/digits.js');
+assert.ok(digitsGame.levels.every(l => l.n % 2 === 0), 'digit counts must be even (shown in pairs)');
+assert.ok(trailGame.levels.every(l => l.k <= 35));
+console.log('rare categories:', CATS.length, '· trail', trailGame.levels.length, '· digits', digitsGame.levels.length);
 console.log('all checks passed');

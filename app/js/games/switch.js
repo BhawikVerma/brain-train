@@ -1,10 +1,10 @@
-import { h, rnd, pick } from '../util.js';
+import { h, rnd, pick, rand, buzz } from '../util.js';
 
-const COLORS = ['#4F8FA6', '#E07A5F']; // blue (left), orange (right)
+const COLORS = ['#4CC9F0', '#FF9F43']; // blue (left), orange (right)
 const RULES = {
-  color: { cue: 'COLOR', tint: '#5D6B98', labels: ['Blue', 'Orange'], side: s => s.color },
-  shape: { cue: 'SHAPE', tint: '#9A6FA6', labels: ['Circle', 'Square'], side: s => s.shape },
-  count: { cue: 'COUNT', tint: '#4F9A76', labels: ['Odd', 'Even'], side: s => (s.count % 2 === 0 ? 1 : 0) },
+  color: { cue: 'Color', tint: '#7C9BFF', labels: ['Blue', 'Orange'], side: s => s.color },
+  shape: { cue: 'Shape', tint: '#E879F9', labels: ['Circle', 'Square'], side: s => s.shape },
+  count: { cue: 'Count', tint: '#4ADE80', labels: ['Odd', 'Even'], side: s => (s.count % 2 === 0 ? 1 : 0) },
 };
 const L = (name, desc, rules, o = {}) => ({ name, desc, rules, labels: true, sw: 0.3, flip: 0, ms: 2200, ...o });
 const LEVELS = [
@@ -25,7 +25,7 @@ const LEVELS = [
   L('Storm', 'Rules and flips, fast', ['color', 'shape', 'count'], { labels: false, flip: .25, sw: .4, ms: 1800 }),
   L('Lightning', 'Everything, fast', ['color', 'shape', 'count'], { labels: false, flip: .25, sw: .4, ms: 1500 }),
   L('Thunder', 'Everything, faster', ['color', 'shape', 'count'], { labels: false, flip: .3, sw: .5, ms: 1300 }),
-];
+].slice(5); // hard only: from Quick switch up (app.js shifts saved stars by `dropped`)
 const TRIALS = 40;
 
 function shapeSvg(s, color) {
@@ -34,19 +34,21 @@ function shapeSvg(s, color) {
 }
 
 export default {
-  id: 'switch', name: 'Switch', category: 'Attention', color: '#E07A5F',
+  id: 'switch', name: 'Switch', category: 'Attention', color: '#FF6B6B',
   about: 'Sort each card left or right by the current rule. Rules switch, stack and flip as you level up. Trains focus and mental flexibility.',
-  levels: LEVELS,
+  levels: LEVELS, dropped: 5,
   play(stage, lvl, api) {
     const cfg = LEVELS[lvl];
     const cue = h('div', { class: 'sw-cue' });
     const shapes = h('div', { class: 'sw-shapes' });
-    const card = h('div', { class: 'sw-card' }, shapes);
+    const timer = h('div', { class: 'sw-timer' });
+    const card = h('div', { class: 'sw-card' }, shapes, timer);
     const btns = [0, 1].map(side => h('button', { class: 'btn', onpointerdown: e => { e.preventDefault(); answer(side); } }));
-    const dots = h('div', { class: 'prompt' });
-    stage.append(dots, cue, card, h('div', { class: 'sw-btns' }, ...btns));
+    const dots = h('div', { class: 'prompt' }), combo = h('div', { class: 'sw-combo' });
+    stage.classList.add('sw-stage');
+    stage.append(h('div', { class: 'sw-head' }, dots, combo), cue, card, h('div', { class: 'sw-btns' }, ...btns));
 
-    let rule = cfg.rules[0], flip = false, stim = null, t0 = 0, trial = 0, correct = 0, rts = [], open = false;
+    let rule = cfg.rules[0], flip = false, stim = null, t0 = 0, trial = 0, correct = 0, rts = [], open = false, run = 0, best = 0;
     const startIn = cfg.labels ? (cfg.rules.length > 1 ? 1400 : 900) : 3500;
     setCue();
     const sides = i => cfg.rules.map(r => RULES[r].labels[i]).join(' · ');
@@ -57,19 +59,21 @@ export default {
     function setCue() {
       const R = RULES[rule];
       cue.textContent = R.cue + (flip ? ' ⇄' : '');
-      cue.style.background = R.tint; card.style.borderColor = R.tint;
+      cue.style.background = R.tint; card.style.borderColor = R.tint; stage.style.setProperty('--rule', R.tint);
       btns.forEach((b, i) => { b.textContent = cfg.labels ? R.labels[i] : i ? '▶' : '◀'; });
     }
     function next() {
       if (trial === TRIALS) {
         const acc = correct / TRIALS, rt = rts.length ? Math.round(rts.reduce((a, b) => a + b) / rts.length) : 0;
-        return api.finish({ stars: acc >= .96 ? 3 : acc >= .9 ? 2 : acc >= .8 ? 1 : 0, lines: [['Accuracy', `${Math.round(acc * 100)}%`], ['Avg. reaction', `${rt} ms`]], hint: 'You need 80% to pass. Slow down a little. Accuracy matters more than speed.' });
+        return api.finish({ stars: acc >= .96 ? 3 : acc >= .9 ? 2 : acc >= .8 ? 1 : 0, lines: [['Accuracy', `${Math.round(acc * 100)}%`], ['Avg. reaction', `${rt} ms`], ['Longest streak', best]], hint: 'You need 80% to pass. Slow down a little. Accuracy matters more than speed.' });
       }
-      if (trial > 0 && cfg.rules.length > 1 && Math.random() < cfg.sw) rule = pick(cfg.rules.filter(r => r !== rule));
-      flip = Math.random() < cfg.flip;
+      if (trial > 0 && cfg.rules.length > 1 && rand() < cfg.sw) rule = pick(cfg.rules.filter(r => r !== rule));
+      flip = rand() < cfg.flip;
       setCue();
       stim = { color: rnd(2), shape: rnd(2), count: 1 + rnd(4) };
       shapes.innerHTML = shapeSvg(stim.shape, COLORS[stim.color]).repeat(stim.count);
+      shapes.classList.remove('deal'); void shapes.offsetWidth; shapes.classList.add('deal');
+      timer.style.animation = 'none'; void timer.offsetWidth; timer.style.animation = `drain ${cfg.ms}ms linear both`;
       dots.textContent = `${trial + 1} / ${TRIALS}`;
       t0 = performance.now(); open = true;
       const my = trial;
@@ -78,7 +82,11 @@ export default {
     function answer(side) {
       if (!open) return; open = false;
       const want = RULES[rule].side(stim) ^ (flip ? 1 : 0), ok = side === want;
-      if (ok) { correct++; rts.push(performance.now() - t0); }
+      if (ok) { correct++; rts.push(performance.now() - t0); run++; best = Math.max(best, run); } else { run = 0; buzz(40); }
+      timer.style.animationPlayState = 'paused';
+      combo.textContent = run >= 3 ? `${run} in a row` : '';
+      combo.classList.toggle('hot', run >= 10);
+      if (run >= 3) { combo.classList.remove('bump'); void combo.offsetWidth; combo.classList.add('bump'); }
       card.classList.remove('flash-good', 'flash-bad'); void card.offsetWidth; card.classList.add(ok ? 'flash-good' : 'flash-bad');
       trial++;
       api.timeout(() => { shapes.innerHTML = ''; api.timeout(next, 200); }, 250);

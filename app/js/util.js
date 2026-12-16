@@ -11,7 +11,24 @@ export function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
-export const rnd = n => Math.floor(Math.random() * n);
+// Seeded RNG (mulberry32): the router seeds it per round, so "Replay" rebuilds the exact same puzzle.
+let st = Math.random() * 2 ** 32 >>> 0;
+export const seed = v => { st = v >>> 0; };
+export function rand() {
+  st = st + 0x6D2B79F5 >>> 0;
+  let t = Math.imul(st ^ st >>> 15, st | 1);
+  t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
+export const rnd = n => Math.floor(rand() * n);
+export const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Brief scale + tint pulse on cells (Web Animations, so it survives className rewrites).
+export function pulse(els, color, step = 30) {
+  if (calm()) return;
+  els.forEach((el, k) => el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)', boxShadow: `inset 0 0 0 60px ${color}66`, offset: .35 }, { transform: 'scale(1)' }],
+    { duration: 520, delay: k * step, easing: 'ease-out' }));
+}
 export const pick = a => a[rnd(a.length)];
 export function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
@@ -36,6 +53,10 @@ const ICONS = {
   pencil: '<path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
   erase: '<path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="m18 9-6 6M12 9l6 6"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  trail: '<circle cx="5" cy="18" r="2.5"/><circle cx="12" cy="6" r="2.5"/><circle cx="19" cy="15" r="2.5"/><path d="m6.5 15.8 4.2-7.4M13.6 8.2l3.9 4.6"/>',
+  digits: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6.5 10l1.5-1v6M11 9.5h2.5V12H11v3h2.5M16.5 9h2v6h-2M16.5 12h2"/>',
+  rare: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M12 21 8.5 9 12 3l3.5 6L12 21"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
 };
 export const icon = (name, size = 24) =>
   h('span', { class: 'icon', html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" ${P}>${ICONS[name]}</svg>` });

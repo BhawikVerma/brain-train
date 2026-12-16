@@ -1,7 +1,7 @@
 // Writes app/icon-192.png and app/icon-512.png (3x3 tile motif) with a tiny PNG encoder.
 import fs from 'node:fs'; import zlib from 'node:zlib';
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
-const BG = hex('#2E3247'), TILE = hex('#F6F3EC'), ACC = { 0: hex('#E07A5F'), 4: hex('#4F9A76'), 8: hex('#D9A441') };
+const BG = hex('#15133B'), TILE = hex('#2E2A72'), ACC = { 0: hex('#FF5DA2'), 4: hex('#FFD25E'), 8: hex('#38C6F4') };
 function png(S) {
   const raw = Buffer.alloc(S * (S * 4 + 1));
   const g0 = S * .25, cell = S * .5 / 3, gap = cell * .14, rad = cell * .22;

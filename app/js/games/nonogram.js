@@ -1,4 +1,4 @@
-import { h, icon, stopwatch, fmtTime } from '../util.js';
+import { h, icon, stopwatch, fmtTime, rand, pulse, buzz } from '../util.js';
 
 export const clueOf = line => { const c = []; let run = 0; for (const v of line) { if (v === 1) run++; else if (run) { c.push(run); run = 0; } } if (run) c.push(run); return c.length ? c : [0]; };
 
@@ -49,21 +49,14 @@ export function lineSolvable(rows, cols) {
 
 export function generate(size, density) {
   for (;;) {
-    const sol = Array.from({ length: size }, () => Array.from({ length: size }, () => Math.random() < density ? 1 : 0));
+    const sol = Array.from({ length: size }, () => Array.from({ length: size }, () => rand() < density ? 1 : 0));
     const rows = sol.map(clueOf), cols = sol[0].map((_, c) => clueOf(sol.map(r => r[c])));
     if (lineSolvable(rows, cols)) return { sol, rows, cols };
   }
 }
 
+// Hard only: v2's 5×5 to 9×9 levels were dropped; app.js shifts saved stars by `dropped`.
 const LEVELS = [
-  { name: '5×5 Warm-up', desc: 'Numbers show runs of filled squares', size: 5, d: .65, par: 40 },
-  { name: '5×5', desc: 'Sparser grids', size: 5, d: .5, par: 50 },
-  { name: '6×6', desc: 'A little bigger', size: 6, d: .62, par: 65 },
-  { name: '6×6 Sparse', desc: 'More empty squares', size: 6, d: .52, par: 75 },
-  { name: '7×7', desc: 'Start from the biggest clues', size: 7, d: .6, par: 90 },
-  { name: '7×7 Sparse', desc: 'Small clues need care', size: 7, d: .52, par: 105 },
-  { name: '8×8', desc: 'Mark empty squares with ×', size: 8, d: .55, par: 130 },
-  { name: '9×9', desc: 'Overlap the long runs', size: 9, d: .58, par: 170 },
   { name: '10×10', desc: 'Work rows and columns together', size: 10, d: .58, par: 210 },
   { name: '10×10 Sparse', desc: 'Fewer filled squares', size: 10, d: .52, par: 240 },
   { name: '11×11', desc: 'Long-run logic', size: 11, d: .57, par: 260 },
@@ -71,14 +64,15 @@ const LEVELS = [
   { name: '13×13', desc: 'Patience pays', size: 13, d: .56, par: 360 },
   { name: '14×14', desc: 'Almost the big one', size: 14, d: .56, par: 420 },
   { name: '15×15', desc: 'The big one', size: 15, d: .56, par: 480 },
+  { name: '15×15 Sparse', desc: 'Small clues, big grid', size: 15, d: .52, par: 560 },
 ];
 
 export default {
-  id: 'nonogram', name: 'Nonograms', category: 'Logic', color: '#9A6FA6',
+  id: 'nonogram', name: 'Nonograms', category: 'Logic', color: '#B794F6',
   about: 'Paint the grid so every row and column matches its number clues. Pure deduction, no guessing.',
-  levels: LEVELS,
+  levels: LEVELS, dropped: 8,
   play(stage, lvl, api) {
-    const { size: n, d, par } = LEVELS[lvl];
+    const { size: n, d, par } = LEVELS[lvl], COLOR = this.color;
     const { sol, rows, cols } = generate(n, d);
     const st = Array.from({ length: n }, () => new Array(n).fill(0)); // 0 blank, 1 fill, 2 cross
     let mode = 1, paint = null;
@@ -114,8 +108,11 @@ export default {
     function draw(r, c) {
       cells[r][c].classList.toggle('f', st[r][c] === 1);
       cells[r][c].classList.toggle('x', st[r][c] === 2);
-      rowEls[r].classList.toggle('ok', clueOf(st[r]).join() === rows[r].join());
-      colEls[c].classList.toggle('ok', clueOf(st.map(x => x[c])).join() === cols[c].join());
+      const rowOk = clueOf(st[r]).join() === rows[r].join(), colOk = clueOf(st.map(x => x[c])).join() === cols[c].join();
+      // A line whose clue just became satisfied sweeps a pulse along its cells.
+      if (rowOk && !rowEls[r].classList.contains('ok')) { pulse(cells[r], COLOR, 20); buzz(12); }
+      if (colOk && !colEls[c].classList.contains('ok')) { pulse(cells.map(x => x[c]), COLOR, 20); buzz(12); }
+      rowEls[r].classList.toggle('ok', rowOk); colEls[c].classList.toggle('ok', colOk);
     }
     function check() {
       if (!st.every((row, r) => row.every((v, c) => (v === 1) === (sol[r][c] === 1)))) return;

@@ -1,6 +1,6 @@
-import { h, rnd } from '../util.js';
+import { h, rnd, rand } from '../util.js';
 
-const COLORS = ['#E07A5F', '#4F8FA6', '#4F9A76', '#D9A441', '#9A6FA6', '#5D6B98'];
+const COLORS = ['#FF6B6B', '#38C6F4', '#4ADE80', '#FDE047', '#E879F9', '#8B5CF6'];
 const SHAPES = [
   '<circle cx="20" cy="20" r="14"/>', '<rect x="7" y="7" width="26" height="26" rx="3"/>',
   '<path d="M20 5 35 33H5z"/>', '<path d="M20 4 36 20 20 36 4 20z"/>',
@@ -17,13 +17,13 @@ const LEVELS = [
   n, streams, ms, guided: !!guided,
   name: `${streams.length === 1 ? '' : streams.length === 2 ? 'Dual ' : 'Triple '}${n}-back${guided ? ' · guided' : ms <= 2000 ? ' · fast' : ''}`,
   desc: `Match ${streams.map(s => NAMES[s].toLowerCase()).join(' + ')} from ${n} step${n > 1 ? 's' : ''} ago`,
-}));
+})).slice(9); // hard only: from 3-back up (app.js shifts saved stars by `dropped`)
 
 // Sequence where ~30% of items (after the first n) repeat the item n steps back.
 export function sequence(len, n, size) {
   const s = [];
   for (let i = 0; i < len; i++) {
-    if (i >= n && Math.random() < .3) s.push(s[i - n]);
+    if (i >= n && rand() < .3) s.push(s[i - n]);
     else { let v; do v = rnd(size); while (i >= n && v === s[i - n]); s.push(v); }
   }
   return s;
@@ -58,9 +58,9 @@ function intro({ n, streams, guided }, start) {
 }
 
 export default {
-  id: 'nback', name: 'N-back', category: 'Memory', color: '#4F8FA6',
+  id: 'nback', name: 'N-back', category: 'Memory', color: '#38C6F4',
   about: 'Squares light up one at a time on a 3×3 grid. Tap when the square is in the same spot as the one N steps back. Colors and shapes join in later. The classic working-memory trainer.',
-  levels: LEVELS,
+  levels: LEVELS, dropped: 9,
   play(stage, lvl, api) {
     const cfg = LEVELS[lvl], { n, streams, ms: STEP, guided } = cfg, len = 20 + n, SHOW = Math.min(1000, STEP * .45);
     const seq = Object.fromEntries(streams.map(s => [s, sequence(len, n, SIZES[s])]));

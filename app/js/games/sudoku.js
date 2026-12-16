@@ -1,4 +1,4 @@
-import { h, icon, shuffle, stopwatch, fmtTime } from '../util.js';
+import { h, icon, shuffle, stopwatch, fmtTime, pulse, buzz } from '../util.js';
 
 const BOX = { 4: [2, 2], 6: [2, 3], 9: [3, 3] };
 
@@ -50,30 +50,23 @@ export function generate(n, givens) {
   return { puz, sol };
 }
 
+// Hard only: the easier v2 levels (4×4 to 9×9 Medium) were dropped; app.js shifts saved stars by `dropped`.
+const DROPPED = 11;
 const LEVELS = [
-  { name: '4×4 Warm-up', desc: 'Fill rows, columns and boxes with 1–4', n: 4, givens: 8 },
-  { name: '4×4', desc: 'Fewer clues', n: 4, givens: 6 },
-  { name: '4×4 Sparse', desc: 'Almost empty', n: 4, givens: 5 },
-  { name: '6×6 Starter', desc: 'Numbers 1–6, 2×3 boxes', n: 6, givens: 20 },
-  { name: '6×6 Easy', desc: 'Scan each box for the gap', n: 6, givens: 17 },
-  { name: '6×6', desc: 'Fewer clues', n: 6, givens: 14 },
-  { name: '6×6 Hard', desc: 'Cross-check rows and columns', n: 6, givens: 12 },
-  { name: '9×9 Starter', desc: 'The classic grid, lots of help', n: 9, givens: 45 },
-  { name: '9×9 Easy', desc: 'Find the obvious singles', n: 9, givens: 40 },
-  { name: '9×9 Steady', desc: 'Use notes to track options', n: 9, givens: 36 },
-  { name: '9×9 Medium', desc: 'Notes start to matter', n: 9, givens: 32 },
-  { name: '9×9 Tricky', desc: 'Look for hidden singles', n: 9, givens: 29 },
-  { name: '9×9 Hard', desc: 'Look for pairs', n: 9, givens: 27 },
-  { name: '9×9 Very hard', desc: 'Long chains of logic', n: 9, givens: 25 },
-  { name: '9×9 Expert', desc: 'As few clues as it gets', n: 9, givens: 22 },
+  { name: 'Tricky', desc: 'Look for hidden singles', n: 9, givens: 29 },
+  { name: 'Hard', desc: 'Look for pairs', n: 9, givens: 27 },
+  { name: 'Very hard', desc: 'Long chains of logic', n: 9, givens: 25 },
+  { name: 'Expert', desc: 'As few clues as it gets', n: 9, givens: 22 },
+  { name: 'Master', desc: 'Expert grid · 3 stars only without mistakes in under 15 min', n: 9, givens: 22, par: 900 },
 ];
 
 export default {
-  id: 'sudoku', name: 'Sudoku', category: 'Logic', color: '#4F9A76',
-  about: 'Every row, column and box holds each number once. Grids grow from 4×4 to 9×9 expert.',
-  levels: LEVELS,
+  id: 'sudoku', name: 'Sudoku', category: 'Logic', color: '#4ADE80',
+  about: 'Every row, column and box holds each number once. Full 9×9 grids only, from tricky to master.',
+  levels: LEVELS, dropped: DROPPED,
   play(stage, lvl, api) {
-    const { n, givens } = LEVELS[lvl], [br, bc] = BOX[n];
+    const COLOR = this.color;
+    const { n, givens, par } = LEVELS[lvl], [br, bc] = BOX[n];
     const { puz, sol } = generate(n, givens);
     const val = puz.slice(), notes = new Array(n * n).fill(0), err = new Set();
     let sel = puz.indexOf(0), noteMode = false, mistakes = 0;
@@ -106,13 +99,25 @@ export default {
       else if (noteMode) { if (!val[sel]) notes[sel] ^= 1 << d; }
       else {
         val[sel] = d; notes[sel] = 0;
-        if (d !== sol[sel]) { err.add(sel); mistakes++; grid.classList.remove('flash-bad'); void grid.offsetWidth; grid.classList.add('flash-bad'); }
-        else { err.delete(sel); for (let i = 0; i < n * n; i++) if (peers(i, sel)) notes[i] &= ~(1 << d); }
+        if (d !== sol[sel]) { err.add(sel); mistakes++; buzz([30, 40, 30]); grid.classList.remove('flash-bad'); void grid.offsetWidth; grid.classList.add('flash-bad'); }
+        else { err.delete(sel); for (let i = 0; i < n * n; i++) if (peers(i, sel)) notes[i] &= ~(1 << d); celebrate(sel, d); }
       }
       draw();
       if (val.every((v, i) => v === sol[i])) {
-        api.finish({ stars: mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1, lines: [['Time', fmtTime(elapsed())], ['Mistakes', mistakes]] });
+        const t = elapsed(), slow = par && t > par;
+        pulse([...cells.keys()].sort((a, b) => dist(a, sel) - dist(b, sel)).map(i => cells[i]), COLOR, 6);
+        api.timeout(() => api.finish({ stars: mistakes === 0 && !slow ? 3 : mistakes <= 2 ? 2 : 1, lines: [['Time', fmtTime(t)], ['Mistakes', mistakes], ...(par ? [['3-star time', fmtTime(par)]] : [])] }), 900);
       }
+    }
+    const dist = (a, b) => Math.abs(Math.floor(a / n) - Math.floor(b / n)) + Math.abs(a % n - b % n);
+    // A finished row, column or box ripples outward from the cell you just filled.
+    function celebrate(i, d) {
+      const r = Math.floor(i / n), c = i % n, r0 = r - r % br, c0 = c - c % bc, ks = [...Array(n).keys()];
+      const units = [ks.map(k => r * n + k), ks.map(k => k * n + c), ks.map(k => (r0 + Math.floor(k / bc)) * n + c0 + k % bc)];
+      let any = false;
+      for (const u of units) if (u.every(j => val[j] === sol[j])) { any = true; pulse(u.sort((a, b) => dist(a, i) - dist(b, i)).map(j => cells[j]), COLOR); }
+      if (val.filter((v, j) => v === d && v === sol[j]).length === n) { any = true; pulse(cells.filter((_, j) => val[j] === d), COLOR, 15); }
+      buzz(any ? [15, 30, 25] : 10);
     }
     function draw() {
       const sv = sel >= 0 ? val[sel] : 0;
