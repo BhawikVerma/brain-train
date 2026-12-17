@@ -1,7 +1,7 @@
-// Generates app/data/unblock.json: for each difficulty bucket, puzzles with a known optimal move count.
+// Generates docs/data/unblock.json: for each difficulty bucket, puzzles with a known optimal move count.
 // Method: random board -> explore its whole state graph -> BFS outward from solved states -> keep the farthest state.
 import fs from 'node:fs';
-import { neighbours, BUCKETS } from '../app/js/games/unblock.js';
+import { neighbours, BUCKETS } from '../docs/js/games/unblock.js';
 const N = 6, PER = 30, LIMIT_MS = 240_000;
 const key = cars => cars.map(c => c[3] ? c[1] : c[0]).join('');
 const rnd = n => Math.floor(Math.random() * n);
@@ -69,4 +69,4 @@ while (Date.now() - t0 < LIMIT_MS && out.some(b => b.length < PER)) {
   }
 }
 console.log(out.map((b, i) => `${BUCKETS[i].join('-')}: ${b.length}`).join('\n'));
-fs.writeFileSync(new URL('../app/data/unblock.json', import.meta.url), JSON.stringify(out));
+fs.writeFileSync(new URL('../docs/data/unblock.json', import.meta.url), JSON.stringify(out));

@@ -1,4 +1,4 @@
-// Builds app/data/chess.json from a (partial) Lichess puzzle CSV .zst (CC0). Usage: node tools/build-chess.mjs <file.zst>
+// Builds docs/data/chess.json from a (partial) Lichess puzzle CSV .zst (CC0). Usage: node tools/build-chess.mjs <file.zst>
 import fs from 'node:fs'; import zlib from 'node:zlib';
 const CHAPTERS = [
   ['Mate in 1', t => t.has('mateIn1'), 400, 1300],
@@ -33,5 +33,5 @@ function build() {
     console.log(name, pool.length, '->', pick.length);
     return { name, puzzles: pick.map(r => [r[1], r[2], +r[3]]) };
   });
-  fs.writeFileSync(new URL('../app/data/chess.json', import.meta.url), JSON.stringify(out));
+  fs.writeFileSync(new URL('../docs/data/chess.json', import.meta.url), JSON.stringify(out));
 }
