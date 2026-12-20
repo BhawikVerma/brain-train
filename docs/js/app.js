@@ -8,8 +8,9 @@ import nback from './games/nback.js';
 import trail from './games/trail.js';
 import digits from './games/digits.js';
 import rare from './games/rare.js';
+import cats from './games/cats.js';
 
-const GAMES = [chess, sudoku, nonogram, unblock, sw, nback, trail, digits, rare];
+const GAMES = [chess, sudoku, nonogram, unblock, sw, nback, trail, digits, rare, cats];
 const byId = Object.fromEntries(GAMES.map(g => [g.id, g]));
 const app = document.getElementById('app');
 

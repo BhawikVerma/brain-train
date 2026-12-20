@@ -25,7 +25,7 @@ export default {
     const { k, flash } = LEVELS[lvl], COLOR = this.color;
     const dots = h('div', { class: 'dots' }, ...[...Array(ROUNDS)].map(() => h('i')));
     const prompt = h('div', { class: 'prompt' });
-    const grid = h('div', { class: 'trail board', style: { gridTemplateColumns: `repeat(${COLS},1fr)` } });
+    const grid = h('div', { class: 'trail board', style: { gridTemplateColumns: `repeat(${COLS},minmax(0,1fr))` } });
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', `0 0 ${COLS} ${ROWS}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.classList.add('trail-line');
     const line = document.createElementNS(svg.namespaceURI, 'polyline'); svg.append(line);

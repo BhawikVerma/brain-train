@@ -72,7 +72,7 @@ export default {
     let sel = puz.indexOf(0), noteMode = false, mistakes = 0;
     const elapsed = stopwatch(api);
 
-    const grid = h('div', { class: 'sudoku board', style: { gridTemplateColumns: `repeat(${n},1fr)`, fontSize: `min(${n === 9 ? 6 : 9}vw, ${n === 9 ? 28 : 40}px)` } });
+    const grid = h('div', { class: 'sudoku board', style: { gridTemplateColumns: `repeat(${n},minmax(0,1fr))`, gridTemplateRows: `repeat(${n},minmax(0,1fr))`, fontSize: `min(${n === 9 ? 6 : 9}vw, ${n === 9 ? 28 : 40}px)` } });
     const cells = puz.map((_, i) => {
       const r = Math.floor(i / n), c = i % n;
       const el = h('div', { class: 'sc' + (puz[i] ? ' given' : ''), onpointerdown: () => { sel = i; draw(); } });

@@ -56,6 +56,7 @@ const ICONS = {
   trail: '<circle cx="5" cy="18" r="2.5"/><circle cx="12" cy="6" r="2.5"/><circle cx="19" cy="15" r="2.5"/><path d="m6.5 15.8 4.2-7.4M13.6 8.2l3.9 4.6"/>',
   digits: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6.5 10l1.5-1v6M11 9.5h2.5V12H11v3h2.5M16.5 9h2v6h-2M16.5 12h2"/>',
   rare: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M12 21 8.5 9 12 3l3.5 6L12 21"/>',
+  cats: '<path d="M4 4l4 4h8l4-4v9a8 7 0 0 1-16 0z"/><path d="M9.5 13h.01M14.5 13h.01"/>',
   ext: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
 };
 export const icon = (name, size = 24) =>

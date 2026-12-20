@@ -85,3 +85,19 @@ console.log('all checks passed');
 const quick = [sudokuGame, nonoGame, ubGame, chessGame, nbGame, swGame, trailGame, digitsGame].filter(g => !g.long);
 assert.ok(sudokuGame.long && nonoGame.long); assert.ok(new Set(quick.map(g => g.category)).size >= 3);
 console.log('workout pool:', quick.map(g => g.id).join(', '));
+
+// Cat naps: every banked puzzle is solved by pure logic (which also proves it unique), in every rotation.
+const { default: catsGame, countSolutions: catsCount, logicSolve, decode, encode, transform, puzzlesFor: catsFor } = await import('../docs/js/games/cats.js');
+const catBank = JSON.parse(fs.readFileSync(new URL('../docs/data/cats.json', import.meta.url)));
+for (const l of catsGame.levels) assert.ok(catsFor(catBank, l).length >= 15, `${l.name} bank too small`);
+for (const [n, list] of Object.entries(catBank)) for (const [s] of list) {
+  const reg = decode(s); assert.equal(reg.length, +n); assert.equal(encode(reg), s);
+  assert.ok(logicSolve(reg).done, `cats ${n}: needs guessing`); assert.equal(catsCount(reg), 1);
+}
+const r0 = decode(catBank[8][0][0]);
+for (let t = 0; t < 8; t++) assert.ok(logicSolve(transform(r0, t)).done, `rotation ${t} breaks logic`);
+assert.equal(new Set([...Array(8)].map((_, t) => encode(transform(r0, t)))).size, 8);
+assert.equal(catsCount([[0, 0, 0], [1, 1, 1], [2, 2, 2]]), 0); // 3x3: cats always touch
+assert.equal(catsCount([[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3]], 9), 2); // 4x4: exactly 2 layouts
+assert.equal(logicSolve([[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3]]).done, false); // two answers: logic must not "solve" it
+console.log('cats bank:', Object.entries(catBank).map(([n, l]) => `${n}x${n} ${l.length}`).join(', '));
