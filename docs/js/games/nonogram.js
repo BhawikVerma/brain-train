@@ -68,7 +68,7 @@ const LEVELS = [
 ];
 
 export default {
-  id: 'nonogram', name: 'Nonograms', category: 'Logic', color: '#B794F6',
+  id: 'nonogram', long: true, name: 'Nonograms', category: 'Logic', color: '#B794F6',
   about: 'Paint the grid so every row and column matches its number clues. Pure deduction, no guessing.',
   levels: LEVELS, dropped: 8,
   play(stage, lvl, api) {

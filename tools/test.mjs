@@ -80,3 +80,8 @@ assert.ok(digitsGame.levels.every(l => l.n % 2 === 0), 'digit counts must be eve
 assert.ok(trailGame.levels.every(l => l.k <= 35));
 console.log('rare categories:', CATS.length, '· trail', trailGame.levels.length, '· digits', digitsGame.levels.length);
 console.log('all checks passed');
+
+// Workout uses only quick games and still needs 3 distinct categories among them.
+const quick = [sudokuGame, nonoGame, ubGame, chessGame, nbGame, swGame, trailGame, digitsGame].filter(g => !g.long);
+assert.ok(sudokuGame.long && nonoGame.long); assert.ok(new Set(quick.map(g => g.category)).size >= 3);
+console.log('workout pool:', quick.map(g => g.id).join(', '));

@@ -67,7 +67,7 @@ function rank() {
 let workout = null;
 function newWorkout() {
   const cats = new Set(), list = [];
-  for (const g of shuffle([...GAMES])) if (!cats.has(g.category) && list.length < 3) { cats.add(g.category); list.push(g); }
+  for (const g of shuffle(GAMES.filter(g => !g.long))) if (!cats.has(g.category) && list.length < 3) { cats.add(g.category); list.push(g); }
   return list.map(g => ({ id: g.id, lvl: current(g) }));
 }
 let preview = newWorkout();
@@ -125,6 +125,18 @@ const ELSEWHERE = [
   ['Krillion', 'Daily guessing game with rare answers', 'https://krillion.io/'],
 ];
 
+function card(g) {
+  const cur = current(g);
+  return h('button', { class: 'card', style: { '--c': g.color }, onclick: () => go('#/g/' + g.id) },
+    gameIcon(g, 22),
+    h('div', { class: 'card-name' }, g.name),
+    h('div', { class: 'small muted' }, g.category),
+    h('div', { class: 'card-meta' },
+      h('span', { class: 'small' }, `Level ${cur + 1} of ${g.levels.length}`),
+      h('span', { class: 'small starcount', html: starSvg + total(g.id) })),
+    h('div', { class: 'meter thin' }, h('i', { style: { width: `${Math.round(total(g.id) / (g.levels.length * 3) * 100)}%` } })));
+}
+
 function home() {
   const done = S.workoutDate === day();
   const s = streak(), R = rank();
@@ -147,18 +159,11 @@ function home() {
         return h('div', { class: 'hero-game' }, gameIcon(g, 18), h('div', {}, h('div', {}, g.name), h('div', { class: 'small muted' }, g.levels[w.lvl].name)));
       })),
       h('button', { class: 'btn accent', onclick: () => { workout = preview; preview = newWorkout(); go('#/w/0'); } }, done ? 'Play another' : 'Start workout')),
-    h('h2', {}, 'Games'),
-    h('div', { class: 'grid' }, ...GAMES.map(g => {
-      const cur = current(g);
-      return h('button', { class: 'card', style: { '--c': g.color }, onclick: () => go('#/g/' + g.id) },
-        gameIcon(g, 22),
-        h('div', { class: 'card-name' }, g.name),
-        h('div', { class: 'small muted' }, g.category),
-        h('div', { class: 'card-meta' },
-          h('span', { class: 'small' }, `Level ${cur + 1} of ${g.levels.length}`),
-          h('span', { class: 'small starcount', html: starSvg + total(g.id) })),
-        h('div', { class: 'meter thin' }, h('i', { style: { width: `${Math.round(total(g.id) / (g.levels.length * 3) * 100)}%` } })));
-    })),
+    h('h2', {}, 'Quick games'),
+    h('div', { class: 'grid' }, ...GAMES.filter(g => !g.long).map(card)),
+    h('h2', {}, 'Long puzzles'),
+    h('div', { class: 'small muted', style: { margin: '-6px 4px 10px' } }, 'About 10 minutes each, so they stay out of the workout.'),
+    h('div', { class: 'grid' }, ...GAMES.filter(g => g.long).map(card)),
     h('h2', {}, 'Also worth a visit'),
     h('div', { class: 'links' }, ...ELSEWHERE.map(([name, what, url]) =>
       h('a', { class: 'link-row', href: url, target: '_blank', rel: 'noopener' },

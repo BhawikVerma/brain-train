@@ -1,5 +1,5 @@
 // Cache-first offline support. Bump VERSION whenever app files change.
-const VERSION = 'bt-3';
+const VERSION = 'bt-4';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/util.js', 'js/games/chess.js', 'js/games/sudoku.js', 'js/games/nonogram.js',
   'js/games/unblock.js', 'js/games/switch.js', 'js/games/nback.js', 'js/games/trail.js', 'js/games/digits.js',

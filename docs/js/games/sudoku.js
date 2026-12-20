@@ -61,7 +61,7 @@ const LEVELS = [
 ];
 
 export default {
-  id: 'sudoku', name: 'Sudoku', category: 'Logic', color: '#4ADE80',
+  id: 'sudoku', long: true, name: 'Sudoku', category: 'Logic', color: '#4ADE80',
   about: 'Every row, column and box holds each number once. Full 9×9 grids only, from tricky to master.',
   levels: LEVELS, dropped: DROPPED,
   play(stage, lvl, api) {
