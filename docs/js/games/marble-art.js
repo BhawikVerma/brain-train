@@ -270,6 +270,44 @@ export function scorch(ctx, x, y, age) {
     ctx.strokeStyle = 'rgba(28,13,6,.5)'; ctx.lineWidth = .028; ctx.stroke(); if (hot) { ctx.strokeStyle = `rgba(255,${Math.round(90 + 90 * hot)},30,${hot * (.7 + .3 * Math.sin(age * 9 + i))})`; ctx.lineWidth = .022; ctx.stroke(); }
   }
 }
+// ---------- springs, power-ups, tornado ----------
+/** Side slices of a spring wall: seg = [x, y, width, height] in tiles. */
+export function springSide(ctx, [x, y, w, h], i) { ctx.fillStyle = i < .5 ? '#6E1F22' : i < .8 ? '#E9E2D0' : '#A8322E'; ctx.beginPath(); ctx.roundRect(x + .04, y + .04, w - .08, h - .08, .22); ctx.fill(); }
+/** Its padded top. k: 1 just hit, 0 at rest. */
+export function springTop(ctx, [x, y, w, h], k, t) {
+  const long = Math.max(w, h), wob = k * Math.sin(t * 42) * .1;
+  ctx.save(); ctx.translate(x + w / 2, y + h / 2); if (h > w) ctx.rotate(Math.PI / 2); ctx.scale(1 + wob, 1 - wob * 1.6);
+  const l = long / 2 - .04, box = (m, r) => { ctx.beginPath(); ctx.roundRect(-l + m, -.46 + m, (l - m) * 2, .92 - m * 2, r); };
+  ctx.fillStyle = '#C93A32'; box(0, .24); ctx.fill(); ctx.fillStyle = k > .05 ? '#FF7A55' : '#E8564A'; box(.07, .18); ctx.fill();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  for (const [c, lw, o] of [['rgba(90,14,20,.45)', .11, .04], ['#FFF3D0', .1, 0]]) { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); const n = Math.round(long * 4); for (let i = 0; i <= n; i++) ctx.lineTo(-l + .22 + (l * 2 - .44) * i / n, (i % 2 ? .19 : -.19) + o); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.roundRect(-l + .14, -.38, l * 2 - .28, .08, .04); ctx.fill(); ctx.restore();
+}
+export const TONES = { dizzy: ['#6B2FA0', '#A65BE0', '#F0D9FF'], heavy: ['#2E3440', '#69748A', '#E3E9F2'], light: ['#2B86B8', '#7CD0F2', '#FFFFFF'] };
+/** A floating token for something that changes the marble: spiral, weight or feather. */
+export function token(ctx, x, y, t, name) {
+  const [dark, mid, pale] = TONES[name], up = .1 + .05 * Math.sin(t * 2.6 + x);
+  ctx.fillStyle = 'rgba(70,35,12,.35)'; ctx.beginPath(); ctx.ellipse(x + .1, y + .16, .32, .26, 0, 0, TAU); ctx.fill();
+  const g = ctx.createRadialGradient(x, y, .2, x, y, .62); g.addColorStop(0, mid + '88'); g.addColorStop(1, mid + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, .62, 0, TAU); ctx.fill();
+  ctx.save(); ctx.translate(x, y - up); ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(0, .05, .36, 0, TAU); ctx.fill(); ctx.fillStyle = mid; ctx.beginPath(); ctx.arc(0, 0, .36, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = .035; ctx.beginPath(); ctx.arc(0, 0, .31, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = ctx.fillStyle = pale; ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = .06;
+  if (name === 'dizzy') { ctx.rotate(-t * 2.2); ctx.beginPath(); for (let a = 0; a < 13; a += .3) ctx.lineTo(Math.cos(a) * a * .018, Math.sin(a) * a * .018); ctx.stroke(); }
+  else if (name === 'heavy') { ctx.beginPath(); ctx.moveTo(-.12, -.07); ctx.lineTo(.12, -.07); ctx.lineTo(.2, .18); ctx.lineTo(-.2, .18); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(0, -.13, .075, 0, TAU); ctx.stroke(); }
+  else { ctx.rotate(.6 + Math.sin(t * 2) * .15); ctx.beginPath(); ctx.moveTo(0, .22); ctx.quadraticCurveTo(-.2, -.02, 0, -.25); ctx.quadraticCurveTo(.2, -.02, 0, .22); ctx.fill(); ctx.strokeStyle = mid; ctx.lineWidth = .03; ctx.beginPath(); ctx.moveTo(0, .24); ctx.lineTo(0, -.15); ctx.moveTo(0, .06); ctx.lineTo(.08, -.01); ctx.moveTo(0, .01); ctx.lineTo(-.08, -.06); ctx.stroke(); }
+  ctx.restore();
+}
+/** Funnel of dust: wider rings the higher they are, each lagging a little behind. */
+export function twister(ctx, x, y, t) {
+  const s = ctx.createRadialGradient(x, y, .1, x, y, .85); s.addColorStop(0, 'rgba(90,55,25,.5)'); s.addColorStop(1, 'rgba(90,55,25,0)'); ctx.fillStyle = s; ctx.beginPath(); ctx.ellipse(x, y + .06, .85, .6, 0, 0, TAU); ctx.fill();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 11; i++) {
+    const k = i / 10, r = .16 + k * .56, cx = x + Math.sin(t * 2.4 - k * 2.4) * .16 * k, cy = y - k * 1.15;
+    ctx.fillStyle = `rgba(${Math.round(196 + k * 40)},${Math.round(160 + k * 58)},${Math.round(116 + k * 80)},.34)`; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * .42, 0, 0, TAU); ctx.fill();
+    for (let j = 0; j < 2; j++) { const a = t * (9 - k * 3) + i * 1.3 + j * Math.PI; ctx.strokeStyle = j ? 'rgba(255,250,235,.9)' : 'rgba(142,100,62,.75)'; ctx.lineWidth = .05 + k * .02; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * .42, 0, a, a + 1.7); ctx.stroke(); }
+  }
+  for (let i = 0; i < 6; i++) { const a = t * 6 + i * 1.05, k = (t * .7 + i / 6) % 1, r = .3 + k * .5; ctx.fillStyle = ['#7FA35A', '#B9824C', '#E0A24A'][i % 3]; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r, y - k * 1.1 + Math.sin(a) * r * .4, .07, .035, a, 0, TAU); ctx.fill(); }
+}
 /** up: 0 folded and grey, 1 raised and flying. */
 export function flag(ctx, x, y, t, up) {
   ctx.strokeStyle = up > .5 ? `rgba(255,122,60,${.75 + .2 * Math.sin(t * 3)})` : 'rgba(255,255,255,.75)'; ctx.lineWidth = .05; ctx.beginPath(); ctx.ellipse(x, y + .2, .72, .6, 0, 0, TAU); ctx.stroke();

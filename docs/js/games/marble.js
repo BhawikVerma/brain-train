@@ -1,8 +1,8 @@
 import { h, icon, fmtTime, calm } from '../util.js';
 import { fx, clink, roll } from '../fx.js';
-import { VIEW, R, HOLE, BLAST, FUSE, SHIELD, DEFAULTS, down, slope, world, step } from './marble-physics.js';
+import { VIEW, R, HOLE, BLAST, FUSE, SHIELD, LIFT, EFFECTS, DEFAULTS, down, slope, world, step } from './marble-physics.js';
 import { LEVELS } from './marble-levels.js';
-import { MARBLES, Ball, paintBoard, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch } from './marble-art.js';
+import { MARBLES, Ball, paintBoard, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch, springSide, springTop, token, twister, TONES } from './marble-art.js';
 
 const KEY = 'bt-marble', DT = 1 / 240, PREVIEW = 2.6, TALL = 7.4; // TALL: cells from top to bottom of the screen
 const WALL = 9, LEAN = .026; // walls are a stack of WALL slices; LEAN is how much the top one grows with perspective
@@ -16,7 +16,7 @@ const mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.
 
 export default function marbleView(exit, stage) {
   const saved = load();
-  if (saved.map !== 3) { if (saved.map !== 2) saved.cfg = null; for (const k of ['flag', 'used', 'falls', 'best']) delete saved[k]; saved.map = 3; saved.level = 0; saved.runs = {}; } // before the levels there was one test board
+  if (saved.map !== 4) { if (!(saved.map > 1)) saved.cfg = null; for (const k of ['flag', 'used', 'falls', 'best']) delete saved[k]; saved.map = 4; saved.level = 0; saved.runs = {}; } // new mazes: old flags and times no longer fit
   const cfg = { ...DEFAULTS, ...saved.cfg };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
   let level, run, w, used, base; // run: what is saved for this level {flag, used, falls, best}
@@ -24,7 +24,7 @@ export default function marbleView(exit, stage) {
   load1(saved.level);
   let phase = 'wait', since = 0, last = 0, acc = 0, raf = 0, lock = null, seen = false, clock = 0;
   let raw = null, d = null, flat = null, still = 0, tilt = [0, 0], lean = [0, 0], shake = 0, born = 0, raised = w.flag ? 1 : 0, sunk = 0;
-  let scars = [], flashed = 0, layers = null, layerQ = 0, sharp = 2.5, slow = 0, cam = null, bits = [];
+  let sprung = {}, mini = null, scars = [], flashed = 0, layers = null, layerQ = 0, sharp = 2.5, slow = 0, cam = null, bits = [];
   let kind = MARBLES.find(m => m.id === saved.marble) || MARBLES[0], ball = new Ball(kind);
   const keys = new Set();
 
@@ -64,6 +64,7 @@ export default function marbleView(exit, stage) {
       const now = down(...raw), k = 1 - Math.exp(-dt / .04);
       still = d && Math.hypot(...now.map((v, i) => v - d[i])) < .012 ? still + dt : 0; // seconds without turning faster than about 15 degrees per second
       d = d ? d.map((v, i) => v + (now[i] - v) * k) : now;
+      if (!flat && phase === 'play') setFlat(); // the sensor woke up late
       const s = flat ? slope(d, flat) : [0, 0], a = ((screen.orientation?.angle || 0) + (turned() ? 90 : 0)) * Math.PI / 180;
       tilt = [s[0] * Math.cos(a) + s[1] * Math.sin(a), s[1] * Math.cos(a) - s[0] * Math.sin(a)];
     } else { const p = (a, b) => ((keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0)) * Math.sin(Math.PI / 12); tilt = [p('ArrowRight', 'ArrowLeft'), p('ArrowDown', 'ArrowUp')]; }
@@ -72,7 +73,26 @@ export default function marbleView(exit, stage) {
   const setFlat = () => { flat = d; };
   // Shows the tilt the game feels, so a wrong "flat" is visible, and sets it right with one tap.
   const dot = h('i'), bubble = h('button', { class: 'mz-level', 'aria-label': 'Set flat: how you hold the phone now', onclick: () => { setFlat(); fx('tap'); hint('This is flat now'); } }, dot);
-  root.append(bubble);
+  // Small map in the corner: the lanes, you and the goal.
+  const map = h('canvas', { class: 'mz-map', role: 'img', 'aria-label': 'Map of the maze' }), mc = map.getContext('2d');
+  const mapBtn = h('button', { class: 'mz-mapbtn', 'aria-label': 'Map', 'aria-pressed': String(!saved.noMap), onclick: () => { saved.noMap = !saved.noMap; save(); map.hidden = saved.noMap; mapBtn.setAttribute('aria-pressed', String(!saved.noMap)); fx('tap'); }, html: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>' });
+  map.hidden = !!saved.noMap; root.append(bubble, mapBtn, map);
+  function drawMap() {
+    map.classList.toggle('on', phase === 'play'); // the overview at the start needs the whole screen
+    if (saved.noMap || phase !== 'play') return;
+    const p = 3, q = Math.min(210 / w.w, 112 / w.h) * p; // 3 pixels per point keeps it sharp
+    if (!mini) {
+      map.width = Math.round(w.w * q); map.height = Math.round(w.h * q); map.style.width = map.width / p + 'px'; map.style.height = map.height / p + 'px';
+      mini = document.createElement('canvas'); mini.width = map.width; mini.height = map.height; const g = mini.getContext('2d'); g.scale(q, q);
+      g.fillStyle = '#17524E'; g.fillRect(0, 0, w.w, w.h); g.fillStyle = '#F8E7C3';
+      w.t.forEach((row, y) => row.forEach((c, x) => { if (!'#BX'.includes(c)) g.fillRect(x - .02, y - .02, 1.04, 1.04); }));
+      w.t.forEach((row, y) => row.forEach((c, x) => { if (c === 'G') mini.goal = [x + .5, y + .5]; }));
+    }
+    mc.setTransform(1, 0, 0, 1, 0, 0); mc.drawImage(mini, 0, 0); mc.scale(q, q);
+    const spot = (x, y, r, c, line) => { mc.fillStyle = c; mc.strokeStyle = line; mc.lineWidth = r * .4; mc.beginPath(); mc.arc(x, y, r, 0, 7); mc.fill(); mc.stroke(); }, u = 4.6 * p / q, [gx, gy] = mini.goal;
+    mc.globalAlpha = 1 - clock % 1.4 / 1.4; mc.strokeStyle = '#E2452B'; mc.lineWidth = u * .35; mc.beginPath(); mc.arc(gx, gy, u * (1 + clock % 1.4), 0, 7); mc.stroke(); mc.globalAlpha = 1;
+    spot(gx, gy, u, '#FFB52E', '#B3321A'); spot(w.x, w.y, u, '#1B9A5B', '#FFFFFF');
+  }
 
   // Once, when the game opens: the screen turns and Android shows its "swipe to exit" note before play, not during it.
   async function full() {
@@ -95,7 +115,7 @@ export default function marbleView(exit, stage) {
     phase = 'pause'; root.classList.remove('live');
     show('Paused', 'How you hold the phone when you continue counts as flat. The round button at the top right resets it any time.', btn('Continue', begin2, true), tuneBtn(), btn('Start over', restart), btn('Leave', exit));
   }
-  const begin2 = () => { begin().then(() => { since = PREVIEW - .8; }); };
+  const begin2 = () => { flat = null; begin().then(() => { since = PREVIEW - .8; }); };
   const onVisible = () => { last = 0; if (document.hidden) pause(); };
   const onFull = () => { if (!document.fullscreenElement) pause(); };
   function restart() {
@@ -103,7 +123,7 @@ export default function marbleView(exit, stage) {
   }
   // Puts a level on the table and shows its start card.
   function open(i) {
-    load1(i); save(); root.classList.remove('live'); phase = 'wait'; since = 0; layers = cam = null; bits = []; scars = []; sunk = 0; raised = run.flag ? 1 : 0; time.textContent = fmtTime(used);
+    load1(i); save(); root.classList.remove('live'); phase = 'wait'; since = 0; layers = cam = null; mini = null; bits = []; scars = []; sprung = {}; sunk = 0; raised = run.flag ? 1 : 0; time.textContent = fmtTime(used);
     show(LEVELS[level].name, run.flag ? 'Your marble is waiting at the last flag.' : 'Hold the phone the way you like to play. That counts as flat.', btn(run.flag ? 'Continue' : 'Start', begin, true), ...(run.flag ? [btn('Start over', restart)] : []), tuneBtn(), btn('Leave', exit));
   }
 
@@ -129,11 +149,15 @@ export default function marbleView(exit, stage) {
       for (const [bx, by] of v.broke) lump(bx + .5, by + .5, 11, ['#7A3A22', '#C96F48', '#EBA57F'], 1.2);
       return;
     }
-    fx({ fuse: 'tap', fall: 'bad', respawn: 'tap', flag: 'great', shield: 'great', goal: 'win' }[what]);
+    if (what === 'spring') { sprung[v] = clock; clink(1); fx('good'); shake = Math.max(shake, .12); spray(w.x, w.y, 10, 3, () => ({ color: any(['#FFF3D0', '#FF7A55', '#FFC53D']), size: .09, life: .35, g: 0, soft: true })); return; }
+    fx({ lift: 'bad', drop: 'tap', dizzy: 'bad', heavy: 'bad', light: 'great', fuse: 'tap', fall: 'bad', respawn: 'tap', flag: 'great', shield: 'great', goal: 'win' }[what]);
     const party = (x, y, n) => spray(x, y, n, 3.6, () => ({ color: any(['#E8452F', '#FFC53D', '#2FA097', '#E8468A', '#FFF3D0']), size: .1 + Math.random() * .08, vz: 3 + Math.random() * 3, g: 7, life: 1 + Math.random() * .6 }));
     if (what === 'flag') { run.flag = w.flag; raised = 0; party(w.flag[0] + .5, w.flag[1] - .3, 26); hint('Checkpoint saved'); }
     if (what === 'fuse') hint('Run!');
     if (what === 'shield') { party(w.x, w.y, 16); hint(`Nothing can hurt you for ${SHIELD} seconds`); }
+    if (what === 'lift') hint('Caught by the tornado');
+    if (what === 'drop') { born = 0; hint('Where are you now?'); spray(w.x, w.y, 14, 2, dust); }
+    if (TONES[what]) { spray(w.x, w.y, 18, 2.6, () => ({ color: any(TONES[what]), size: .12, life: .6, g: 0, soft: true })); hint({ dizzy: 'Dizzy! Your tilt is reversed', heavy: 'Heavy! The marble is slow to get going', light: 'Light! The marble speeds up fast' }[what]); }
     if (what === 'respawn') born = 0;
     if (what === 'flag' || what === 'fall') { run.used = used + w.time; run.falls = base + w.falls + (what === 'fall' ? 1 : 0); save(); }
     if (what === 'goal') {
@@ -171,12 +195,14 @@ export default function marbleView(exit, stage) {
     const x0 = Math.floor(cx - vw / 2) - 1, x1 = Math.ceil(cx + vw / 2) + 1, y0 = Math.floor(cy - vh / 2) - 1, y1 = Math.ceil(cy + vh / 2) + 2;
     const cells = f => { for (let y = Math.max(0, y0); y < Math.min(w.h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w.w, x1); x++) f(w.t[y][x], x, y); };
     for (const c of scars) scorch(ctx, c.x, c.y, clock - c.at);
-    const crates = [], flags = [], bricks = [];
+    const crates = [], flags = [], bricks = [], springs = [];
     cells((c, x, y) => {
       if (c === 'o') hole(ctx, x + .5, y + .5, HOLE, lean[0] + (cx - x) * -.02, lean[1] + (cy - y) * -.02 - .1);
       else if ('<>^v'.includes(c)) belt(ctx, w, x, y, c, clock);
       else if (c === 'G') rangoli(ctx, x + .5, y + .5, clock);
       else if (c === '*') star(ctx, x + .5, y + .5, clock);
+      else if (EFFECTS[c]) token(ctx, x + .5, y + .5, clock, EFFECTS[c].name);
+      else if (c === 'B') springs.push([x, y]);
       else if (c === 'T') crates.push([x, y]); else if (c === 'X') bricks.push([x, y]); else if (c === 'F') flags.push([x, y]);
     });
     for (const [x, y] of crates) {
@@ -184,6 +210,9 @@ export default function marbleView(exit, stage) {
       if (f) { const u = (clock * 3) % 1; ctx.fillStyle = `rgba(226,69,43,${.1 + .08 * Math.sin(clock * 18)})`; ctx.beginPath(); ctx.arc(x + .5, y + .5, BLAST, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(226,69,43,.8)'; ctx.lineWidth = .06; ctx.setLineDash([.3, .2]); ctx.lineDashOffset = -u; ctx.stroke(); ctx.setLineDash([]); }
       ctx.fillStyle = 'rgba(82,42,14,.32)'; ctx.beginPath(); ctx.roundRect(x + .2, y + .24, .9, .88, .12); ctx.fill();
     }
+    // Neighbouring spring tiles are one cushion. Looked up in the maze, so it stays whole at the edge of the screen.
+    const cushions = springs.filter(([x, y]) => w.t[y][x - 1] !== 'B' && w.t[y - 1][x] !== 'B' || x === x0 || y === y0).map(([x, y]) => { let a = 1, b = 1; while (w.t[y][x + a] === 'B') a++; while (w.t[y + b]?.[x] === 'B') b++; return [x, y, a, b]; });
+    for (const [x, y, a, b] of cushions) { ctx.fillStyle = 'rgba(82,42,14,.34)'; ctx.beginPath(); ctx.roundRect(x + .14, y + .18, a, b, .2); ctx.fill(); }
     for (const [x, y] of bricks) { ctx.fillStyle = 'rgba(82,42,14,.34)'; ctx.fillRect(x + .12, y + .16, 1.06, 1.02); }
     shadow();
     for (let i = 0; i < WALL; i++) put(i < WALL * .55 ? layers.low : layers.high, i / WALL);
@@ -191,7 +220,9 @@ export default function marbleView(exit, stage) {
       for (let i = 0; i < 6; i++) { at(i / 7); ctx.fillStyle = i < 3 ? '#5E3517' : '#7A4620'; ctx.beginPath(); ctx.roundRect(x + .05, y + .05, .9, .9, .08); ctx.fill(); }
     }
     for (let i = 0; i < WALL; i++) { at(i / WALL); ctx.fillStyle = i < WALL * .55 ? '#6A311C' : '#97502F'; for (const [x, y] of bricks) ctx.fillRect(x, y, 1, 1); }
+    for (let i = 0; i < WALL; i++) { at(i / WALL); for (const c of cushions) springSide(ctx, c, i / WALL); }
     put(layers.top, 1);
+    for (const c of cushions) { let k = 0; for (let y = c[1]; y < c[1] + c[3]; y++) for (let x = c[0]; x < c[0] + c[2]; x++) k = Math.max(k, 1 - (clock - (sprung[[x, y]] ?? -9)) / .5); springTop(ctx, c, k, clock); }
     for (const [x, y] of bricks) ctx.drawImage(layers.bricks[x + ',' + y], x, y, 1.01, 1.01);
     for (const [x, y, n] of layers.pots) if (x > x0 && x < x1 && y > y0 && y < y1) { at(1); ctx.fillStyle = 'rgba(4,40,42,.4)'; ctx.beginPath(); ctx.arc(x + .1, y + .13, .42, 0, 7); ctx.fill(); at(1.5); pot(ctx, x, y, n, clock); }
     for (const [x, y] of crates) {
@@ -199,7 +230,9 @@ export default function marbleView(exit, stage) {
       const [sx, sy] = crate(ctx, x, y, clock, f ? 1 - f.left / FUSE : 0);
       if (f) for (let i = 0; i < 2; i++) bit(sx, sy, { vx: (Math.random() - .5) * 3, vy: (Math.random() - .8) * 3, color: any(['#FFF3C4', '#FFC53D', '#F2762B']), size: .07, life: .3, g: 0, soft: true });
     }
-    at(0); particles(true); marble();
+    at(0); particles(true); if (!w.lift) marble();
+    for (const t of w.twisters) if (t.x > x0 && t.x < x1 && t.y > y0 && t.y < y1 + 1) twister(ctx, t.x, t.y, clock);
+    if (w.lift) marble();
     for (const [x, y] of flags) flag(ctx, x + .5, y + .5, clock, w.flag?.[0] === x && w.flag?.[1] === y ? 1 - Math.pow(1 - raised, 3) * Math.cos(raised * 9) : 0);
     cells((c, x, y) => { if (c === 'G') beam(ctx, x + .5, y + .5, clock); });
     particles(false);
@@ -228,13 +261,14 @@ export default function marbleView(exit, stage) {
   function pose() {
     let { x, y } = w, r = R;
     if (w.falling) { const k = Math.min(1, w.falling / .38); if (w.hole) { x = mix(x, w.hole[0], k); y = mix(y, w.hole[1], k); } r *= 1 - k * k; }
+    else if (w.lift) { const k = w.lift / LIFT, a = k * 16; x += Math.cos(a) * .4 * (1 - k); y += Math.sin(a) * .2 - k * 1.1; r *= (1 + k * .5) * (k < .75 ? 1 : (1 - k) * 4); }
     else if (sunk) { const k = Math.min(1, sunk / .5); x = mix(x, Math.floor(x) + .5, k); y = mix(y, Math.floor(y) + .5, k); r *= 1 - k * k; }
     else if (born < .4) { const k = born / .4; r *= 1 + Math.sin(k * 9) * (1 - k) * .3 - (1 - k) ** 4; }
     if (phase === 'wait' || phase === 'preview') r *= 1 + .5 * (1 - clamp((since - 1.5) / (PREVIEW - 1.5), 0, 1));
     return [x, y, Math.max(0, r)];
   }
   function shadow() {
-    const [x, y, r] = pose(); if (r < .02 || w.falling) return;
+    const [x, y, r] = pose(); if (r < .02 || w.falling || w.lift) return;
     const g = ctx.createRadialGradient(x + r * .45, y + r * .55, r * .3, x + r * .45, y + r * .55, r * 1.25); g.addColorStop(0, 'rgba(70,35,12,.6)'); g.addColorStop(1, 'rgba(70,35,12,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + r * .45, y + r * .55, r * 1.25, 0, 7); ctx.fill();
     if (kind.solid) return;
     const c = kind.glow, l = ctx.createRadialGradient(x + r * .8, y + r * .95, 0, x + r * .8, y + r * .95, r * .75); l.addColorStop(0, `rgba(${c},.75)`); l.addColorStop(1, `rgba(${c},0)`); // light the glass throws on the floor
@@ -246,6 +280,12 @@ export default function marbleView(exit, stage) {
     const ox = lean[0] * .1, oy = lean[1] * .1 - .02;
     if (w.shield) { const g = ctx.createRadialGradient(x, y, r, x, y, r * 2.1); g.addColorStop(0, 'rgba(255,205,80,.85)'); g.addColorStop(1, 'rgba(255,205,80,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.1, 0, 7); ctx.fill(); }
     ctx.drawImage(ball.paint(), x - r + ox, y - r + oy, r * 2, r * 2);
+    const ring = (c, part, r2) => { ctx.strokeStyle = c; ctx.lineWidth = .07; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x + ox, y + oy, r2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part); ctx.stroke(); };
+    if (w.effect) {
+      const { name, left, time: all } = w.effect, [dark, mid, pale] = TONES[name];
+      ctx.globalAlpha = .35; ctx.fillStyle = mid; ctx.beginPath(); ctx.arc(x + ox, y + oy, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ring(left < 2 && Math.sin(clock * 16) > 0 ? pale : mid, left / all, r + .1);
+      if (name === 'dizzy') for (let i = 0; i < 3; i++) { const a = clock * 5 + i * 2.1; ctx.fillStyle = i % 2 ? pale : '#FFD35A'; ctx.beginPath(); ctx.arc(x + Math.cos(a) * .46, y - .3 + Math.sin(a) * .16, .06, 0, 7); ctx.fill(); }
+    }
     if (w.shield) { ctx.strokeStyle = w.shield < 3 && Math.sin(clock * 16) > 0 ? '#E8452F' : '#FFF3D0'; ctx.lineWidth = .07; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x + ox, y + oy, r + .1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * w.shield / SHIELD); ctx.stroke(); }
   }
 
@@ -257,20 +297,20 @@ export default function marbleView(exit, stage) {
     slow = phase === 'play' && dt > .022 ? slow + 1 : Math.max(0, slow - 1); if (slow > 45 && sharp > 1.25) { sharp = Math.min(sharp, devicePixelRatio || 1) * .75; slow = 0; }
     sense(dt);
     dot.style.transform = `translate(${clamp(tilt[0] / .5, -1, 1) * 15}px, ${clamp(tilt[1] / .5, -1, 1) * 15}px)`;
-    if (phase === 'preview' && (since += dt) >= PREVIEW && raw && still < .35 && since < PREVIEW + 3) { if (since - dt < PREVIEW) hint('Hold it still for a moment'); }
-    else if (phase === 'preview' && since >= PREVIEW) { phase = 'play'; setFlat(); acc = 0; hint(seen || !matchMedia('(pointer: coarse)').matches ? 'Tilt to roll' : 'No tilt sensor found on this device'); }
+    if (phase === 'preview' && (since += dt) >= PREVIEW && raw && !flat && still < .35 && since < PREVIEW + 3) { if (since - dt < PREVIEW) hint('Hold it still for a moment'); }
+    else if (phase === 'preview' && since >= PREVIEW) { phase = 'play'; if (!flat) setFlat(); acc = 0; hint(seen || !matchMedia('(pointer: coarse)').matches ? 'Tilt to roll' : 'No tilt sensor found on this device'); }
     if (phase === 'play') {
       const x = w.x, y = w.y, fell = w.falls;
       for (acc += dt; acc >= DT && !w.done; acc -= DT) step(w, tilt, DT, cfg, on);
-      if (w.falls === fell) ball.roll(w.x - x, w.y - y, R);
+      if (w.falls === fell && Math.hypot(w.x - x, w.y - y) < 2) ball.roll(w.x - x, w.y - y, R);
       const cells = Math.hypot(w.vx, w.vy);
-      roll(w.falling || w.done ? 0 : cells * cfg.board / 100 / VIEW);
+      roll(w.falling || w.lift || w.done ? 0 : cells * cfg.board / 100 / VIEW);
       if (cells > 5 && !w.falling && Math.random() < dt * cells * 2.5) spray(w.x, w.y + .15, 1, .5, dust);
       time.textContent = fmtTime(used + w.time);
     }
     for (const b of bits) { b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; const f = Math.exp(-dt * (b.g ? 1.2 : 3)); b.vx *= f; b.vy *= f; if (b.g) { b.vz -= b.g * dt * 2; b.z += b.vz * dt; if (b.z < 0) { b.z = 0; b.vz *= -.35; b.vx *= .6; b.vy *= .6; } } }
     bits = bits.filter(b => b.age < b.life);
-    draw(dt);
+    draw(dt); drawMap();
     if (!card.hidden && !picker.hidden) previews.forEach((p, i) => { if ((Math.floor(clock * 60) + i) % 3 === 0) { p.roll(.05, .02 * Math.sin(clock + i), 1); p.paint(); } });
   }
   const onKey = e => { if (e.key === 'Escape') return pause(); if (!e.key.startsWith('Arrow') || e.target.type === 'range') return; e.preventDefault(); e.type === 'keydown' ? keys.add(e.key) : keys.delete(e.key); };

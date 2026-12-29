@@ -1,6 +1,8 @@
 // Marble physics, no drawing. Positions are in cells (x right, y down); cfg.board is the size of 8 cells in cm.
 export const VIEW = 8;      // cells that cfg.board measures
-export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10;
+export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1;
+// Tiles that change the marble for a while: seconds, and how strongly it reacts to tilt.
+export const EFFECTS = { D: { name: 'dizzy', time: 7, pull: -1 }, H: { name: 'heavy', time: 8, pull: .4 }, L: { name: 'light', time: 8, pull: 1.7 } };
 export const DEFAULTS = { board: 120, friction: 27, bounce: 35 };
 const G = 9.81, BELT = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], 'v': [0, 1] }, BELT_SPEED = .4, BELT_GRIP = 2;
 
@@ -15,21 +17,27 @@ export function slope(d, d0) {
   return [d[0] * c + v[1] * d[2] + v[0] * k, d[1] * c - v[0] * d[2] + v[1] * k];
 }
 
-export function world(map, flag) {
+export function world(map, flag, rand = Math.random) {
   const t = map.map(r => [...r]);
-  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], falling: 0, done: false, time: 0, falls: 0, taken: [] };
-  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; }));
+  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], twisters: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
+  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
   if (flag && t[flag[1]]?.[flag[0]] === 'F') w.flag = flag;
   respawn(w);
   return w;
 }
 export function respawn(w) {
   const [x, y] = w.flag || w.start;
-  Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, falling: 0, shield: 0 });
-  for (const [a, b] of w.taken) w.t[b][a] = '*'; // the shield is back for the next try
+  Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, falling: 0, shield: 0, effect: null, lift: 0 });
+  for (const [a, b, c] of w.taken) w.t[b][a] = c; // what you picked up is back for the next try
   w.taken = [];
 }
-const solid = c => c === '#' || c === 'X' || c === 'T' || c === undefined;
+// Where a tornado may drop the marble: open floor, some way off, with no hole next to it.
+function landing(w) {
+  const free = [];
+  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && Math.hypot(x - w.x, y - w.y) > 6 && w.twisters.every(t => Math.hypot(t.hx - x, t.hy - y) > 3) && [-1, 0, 1].every(a => [-1, 0, 1].every(b => w.t[y + a]?.[x + b] !== 'o'))) free.push([x, y]); }));
+  return free[Math.floor(w.rand() * free.length)] || w.flag || w.start;
+}
+const solid = c => c === '#' || c === 'B' || c === 'X' || c === 'T' || c === undefined;
 
 /** One step of `dt` seconds. slope = [sin of tilt right, sin of tilt down]. on(event, value) reports what happened. */
 export function step(w, [sx, sy], dt, cfg, on = () => {}) {
@@ -39,11 +47,15 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   for (const f of w.fuses.filter(f => f.left <= 0)) explode(w, f, on);
   w.fuses = w.fuses.filter(f => f.left > 0);
   if (w.falling) { w.falling += dt; if (w.falling > .6) { w.falls++; respawn(w); on('respawn'); } return; }
+  for (const t of w.twisters) { const k = .5 - .5 * Math.cos(w.time * 1.7); t[t.down ? 'y' : 'x'] = t[t.down ? 'hy' : 'hx'] + k; } // sweeps over both halves of the lane
+  if (w.lift) { w.lift += dt; if (w.lift > LIFT) { const [x, y] = landing(w); Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, lift: 0 }); on('drop'); } return; }
   if (w.shield) w.shield = Math.max(0, w.shield - dt);
+  if (w.effect && (w.effect.left -= dt) <= 0) w.effect = null;
 
   const m = cfg.board / 100 / VIEW, cell = w.t[Math.floor(w.y)]?.[Math.floor(w.x)]; // metres per cell
   // A solid ball rolling without slipping: 5/7 · g · sin(tilt). Its weight cancels out.
-  let ax = 5 / 7 * G * sx / m, ay = 5 / 7 * G * sy / m;
+  const pull = w.effect?.pull ?? 1;
+  let ax = 5 / 7 * G * sx * pull / m, ay = 5 / 7 * G * sy * pull / m;
   const belt = !w.shield && BELT[cell];
   if (belt) { ax += (belt[0] * BELT_SPEED / m - w.vx) * BELT_GRIP * Math.abs(belt[0]); ay += (belt[1] * BELT_SPEED / m - w.vy) * BELT_GRIP * Math.abs(belt[1]); }
   w.vx += ax * dt; w.vy += ay * dt;
@@ -66,6 +78,7 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
       const hit = -into * m, e = hit < .05 ? 0 : cfg.bounce / 100; // tiny bumps don't bounce, so it can roll along a wall
       w.vx -= (1 + e) * into * best.nx; w.vy -= (1 + e) * into * best.ny;
       if (hit > .05) on('hit', hit);
+      if (w.t[best.y][best.x] === 'B' && hit > .05) { const out = w.vx * best.nx + w.vy * best.ny; w.vx += (SPRING - out) * best.nx; w.vy += (SPRING - out) * best.ny; on('spring', [best.x, best.y]); }
     }
     if (w.t[best.y][best.x] === 'T' && !w.fuses.some(f => f.x === best.x && f.y === best.y)) { w.fuses.push({ x: best.x, y: best.y, left: FUSE }); on('fuse'); }
   }
@@ -75,8 +88,10 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
     if (w.t[y]?.[x] === 'F' && Math.hypot(w.x - x - .5, w.y - y - .5) < 1.1 && (w.flag?.[0] !== x || w.flag?.[1] !== y)) { w.flag = [x, y]; on('flag'); }
   const cx = Math.floor(w.x), cy = Math.floor(w.y), c = w.t[cy][cx], off = Math.hypot(w.x - cx - .5, w.y - cy - .5);
   if (c === 'o' && off < HOLE && !w.shield) { w.falling = dt; w.hole = [cx + .5, cy + .5]; on('fall'); }
-  else if (c === '*') { w.t[cy][cx] = '.'; w.taken.push([cx, cy]); w.shield = SHIELD; on('shield'); }
+  else if (c === '*') { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.shield = SHIELD; if (w.effect?.name !== 'light') w.effect = null; on('shield'); }
+  else if (EFFECTS[c] && !(w.shield && c !== 'L')) { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.effect = { ...EFFECTS[c], left: EFFECTS[c].time }; on(w.effect.name); }
   else if (c === 'G' && off < .45) { w.done = true; on('goal'); }
+  if (!w.shield && !w.falling && !w.done && w.twisters.some(t => Math.hypot(t.x - w.x, t.y - w.y) < .62)) { w.lift = dt; w.effect = null; on('lift'); }
 }
 function explode(w, f, on) {
   w.t[f.y][f.x] = '.';

@@ -289,7 +289,7 @@ function burst(color, n) {
 // A finished update is shown on the home page, never in the middle of a game.
 let stale = false;
 const atHome = () => !location.hash.replace(/^#\/?/, '');
-const showVersion = async () => { const el = document.querySelector('.version'), k = (await window.caches?.keys?.().catch(() => []) || []).at(-1); if (el && k) el.textContent = 'Version ' + k.replace('bt-', ''); };
+const showVersion = async () => { const el = document.querySelector('.version'), k = (await window.caches?.keys?.().catch(() => []) || []).sort((a, b) => a.slice(3) - b.slice(3)).at(-1); if (el && k) el.textContent = 'Version ' + k.replace('bt-', ''); };
 function render() {
   if (stale && atHome()) return location.reload();
   stage.cleanup?.(); stage.cleanup = null;
