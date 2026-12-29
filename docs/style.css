@@ -356,8 +356,9 @@ p { margin: 8px 0 0; }
 @keyframes mz-in { from { opacity: 0; scale: .9; } }
 .mz-card h1 { font-size: 30px; color: #C24A24; }
 .mz-card p { margin: 6px 0 0; color: #7A4B2C; }
-.mz-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+.mz-levels { display: grid; grid-template-columns: 1.9fr repeat(5, 1fr); gap: 8px; margin-top: 12px; }
 .mz-levels button { padding: 5px 4px; min-height: 44px; border-radius: 12px; background: #F3DFB6; color: #4A2412; display: grid; justify-items: center; line-height: 1.15; }
+.mz-levels .world { background: #FFDF9A; }
 .mz-levels small { font-size: 13px; color: #7A4B2C; }
 .mz-levels button[aria-pressed="true"] { background: #1B736D; color: #FFF6E0; } .mz-levels button[aria-pressed="true"] small { color: #FFF6E0; }
 .mz-pick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 14px 0; }

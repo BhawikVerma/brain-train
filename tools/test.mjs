@@ -214,8 +214,15 @@ console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w
   const open = ['#'.repeat(30), '#S.%' + '.'.repeat(25) + '#', '#' + '.'.repeat(28) + '#', '#'.repeat(30)], { w, log } = go(open, 3, [Math.sin(6 * deg), 0]);
   assert.ok(log.includes('lift') && log.includes('drop') && w.x > 6, 'tornado: ' + log);
 }
+{ // Gates: hold the marble while shut, let it through when open, never close on it
+  const map = ['#########', '#S..M...#', '#...M...#', '#########'], w = M.world(map); let held = 0;
+  assert.equal(w.gates.length, 1); w.gates[0].off = M.OPEN; // starts shut
+  for (let i = 0; i < 240 * 5; i++) { M.step(w, [Math.sin(12 * deg), 0], 1 / 240, M.DEFAULTS); if (w.gates[0].shut) { held++; assert.ok(w.x <= 4 - M.R + 1e-6 || w.x >= 5 + M.R - 1e-6, 'marble in a shut gate at ' + w.x); } }
+  assert.ok(held > 200 && w.x > 5, 'gate');
+  const v = M.world(map); v.gates[0].off = M.OPEN - .01; v.x = 4.5; for (let i = 0; i < 240; i++) M.step(v, [0, 0], 1 / 240, M.DEFAULTS); assert.ok(!v.gates[0].shut && v.x === 4.5);
+}
 // Every level: closed, finishable without TNT from the start and from each flag, and the blast opens a shorter way.
-const { LEVELS } = await import('../docs/js/games/marble-levels.js');
+const { LEVELS, WORLDS, PER } = await import('../docs/js/games/marble-levels.js');
 const spots = (m, ch) => m.flatMap((r, y) => [...r].flatMap((c, x) => c === ch ? [[x, y]] : []));
 function way(m, from, to, open = '') { // cheapest walk over tile centres, keeping away from holes where it can
   const at = (x, y) => m[y]?.[x] ?? '#', id = (x, y) => y * 100 + x, ok = c => !'#XToB'.includes(c) || open.includes(c), cost = { [id(...from)]: 0 }, prev = {}, todo = [from], done = new Set();
@@ -228,6 +235,7 @@ function way(m, from, to, open = '') { // cheapest walk over tile centres, keepi
 }
 // Only the corners of a walk: straight stretches are rolled in one go.
 const corners = p => p.filter((c, i) => c[2] || !p[i - 1] || !p[i + 1] || p[i + 1][2] || p[i + 1][0] - c[0] !== c[0] - p[i - 1][0] || p[i + 1][1] - c[1] !== c[1] - p[i - 1][1]);
+assert.equal(LEVELS.length, WORLDS.length * PER);
 const times = LEVELS.map(({ name, map }) => {
   const [S] = spots(map, 'S'), [G] = spots(map, 'G'), wide = map[0].length;
   assert.ok(S && G && map.every(r => r.length === wide && r[0] === '#' && r.at(-1) === '#') && /^#+$/.test(map[0] + map.at(-1)), name + ': not closed');

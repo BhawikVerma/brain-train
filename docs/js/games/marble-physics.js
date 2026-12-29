@@ -1,6 +1,6 @@
 // Marble physics, no drawing. Positions are in cells (x right, y down); cfg.board is the size of 8 cells in cm.
 export const VIEW = 8;      // cells that cfg.board measures
-export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1;
+export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1, GATE = 5, OPEN = 2.7; // a gate's round in seconds, and how much of it is open
 // Tiles that change the marble for a while: seconds, and how strongly it reacts to tilt.
 export const EFFECTS = { D: { name: 'dizzy', time: 7, pull: -1 }, H: { name: 'heavy', time: 8, pull: .4 }, L: { name: 'light', time: 8, pull: 1.7 } };
 export const DEFAULTS = { board: 120, friction: 27, bounce: 35 };
@@ -19,8 +19,13 @@ export function slope(d, d0) {
 
 export function world(map, flag, rand = Math.random) {
   const t = map.map(r => [...r]);
-  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], twisters: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
+  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
   t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
+  t.forEach((row, y) => row.forEach((c, x) => { // neighbouring gate tiles are one gate
+    if (c !== 'M' || row[x - 1] === 'M' || t[y - 1]?.[x] === 'M') return;
+    let a = 1, b = 1; while (row[x + a] === 'M') a++; while (t[y + b]?.[x] === 'M') b++;
+    w.gates.push({ x, y, a, b, shut: false, k: 1, soon: false, off: (x * 7 + y * 3) % GATE });
+  }));
   if (flag && t[flag[1]]?.[flag[0]] === 'F') w.flag = flag;
   respawn(w);
   return w;
@@ -47,6 +52,10 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   for (const f of w.fuses.filter(f => f.left <= 0)) explode(w, f, on);
   w.fuses = w.fuses.filter(f => f.left > 0);
   if (w.falling) { w.falling += dt; if (w.falling > .6) { w.falls++; respawn(w); on('respawn'); } return; }
+  for (const g of w.gates) { // never closes on the marble
+    const p = (w.time + g.off) % GATE, inside = w.x > g.x - R && w.x < g.x + g.a + R && w.y > g.y - R && w.y < g.y + g.b + R;
+    g.shut = p > OPEN && (g.shut || !inside); g.soon = p > OPEN - .8 && p <= OPEN; g.k += ((g.shut ? 0 : 1) - g.k) * Math.min(1, dt * 14);
+  }
   for (const t of w.twisters) { const k = .5 - .5 * Math.cos(w.time * 1.7); t[t.down ? 'y' : 'x'] = t[t.down ? 'hy' : 'hx'] + k; } // sweeps over both halves of the lane
   if (w.lift) { w.lift += dt; if (w.lift > LIFT) { const [x, y] = landing(w); Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, lift: 0 }); on('drop'); } return; }
   if (w.shield) w.shield = Math.max(0, w.shield - dt);
@@ -67,7 +76,7 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   for (let n = 0; n < 4; n++) {
     let best = null;
     for (let y = Math.floor(w.y - R); y <= Math.floor(w.y + R); y++) for (let x = Math.floor(w.x - R); x <= Math.floor(w.x + R); x++) {
-      if (!solid(w.t[y]?.[x])) continue;
+      const c = w.t[y]?.[x]; if (!solid(c) && !(c === 'M' && w.gates.some(g => g.shut && x >= g.x && x < g.x + g.a && y >= g.y && y < g.y + g.b))) continue;
       const dx = w.x - Math.max(x, Math.min(w.x, x + 1)), dy = w.y - Math.max(y, Math.min(w.y, y + 1)), d = Math.hypot(dx, dy);
       if (d < R && d > 0 && (!best || d < best.d)) best = { d, x, y, nx: dx / d, ny: dy / d };
     }

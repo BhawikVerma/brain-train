@@ -1,8 +1,8 @@
 import { h, icon, fmtTime, calm } from '../util.js';
 import { fx, clink, roll } from '../fx.js';
 import { VIEW, R, HOLE, BLAST, FUSE, SHIELD, LIFT, EFFECTS, DEFAULTS, down, slope, world, step } from './marble-physics.js';
-import { LEVELS } from './marble-levels.js';
-import { MARBLES, Ball, paintBoard, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch, springSide, springTop, token, twister, TONES } from './marble-art.js';
+import { LEVELS, WORLDS, PER } from './marble-levels.js';
+import { MARBLES, Ball, paintBoard, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch, springSide, springTop, gate, token, twister, TONES } from './marble-art.js';
 
 const KEY = 'bt-marble', DT = 1 / 240, PREVIEW = 2.6, TALL = 7.4; // TALL: cells from top to bottom of the screen
 const WALL = 9, LEAN = .026; // walls are a stack of WALL slices; LEAN is how much the top one grows with perspective
@@ -48,7 +48,9 @@ export default function marbleView(exit, stage) {
   const levels = h('div', { class: 'mz-levels', role: 'group', 'aria-label': 'Level' });
   function show(title, text, ...buttons) {
     tune.hidden = true; picker.hidden = false;
-    levels.replaceChildren(...LEVELS.map((l, i) => { const best = saved.runs[i]?.best; return h('button', { 'aria-pressed': String(i === level), 'aria-label': `Level ${i + 1}, ${l.name}${best ? ', best ' + fmtTime(best) : ''}`, onclick: () => open(i) }, h('b', {}, String(i + 1)), h('small', {}, best ? fmtTime(best) : 'new')); }));
+    const at = Math.floor(level / PER), next = (at + 1) % WORLDS.length;
+    levels.replaceChildren(h('button', { class: 'world', 'aria-label': `World ${at + 1}, ${WORLDS[at]}. Go to ${WORLDS[next]}`, onclick: () => { const all = LEVELS.map((l, i) => i).slice(next * PER, next * PER + PER); open(all.find(i => !saved.runs[i]?.best) ?? all[0]); } }, h('b', {}, WORLDS[at] + ' ›'), h('small', {}, `World ${at + 1} of ${WORLDS.length}`)), ...LEVELS.map((l, i) => {
+      if (Math.floor(i / PER) !== at) return ''; const best = saved.runs[i]?.best; return h('button', { 'aria-pressed': String(i === level), 'aria-label': `Level ${i % PER + 1}, ${l.name}${best ? ', best ' + fmtTime(best) : ''}`, onclick: () => open(i) }, h('b', {}, String(i % PER + 1)), h('small', {}, best ? fmtTime(best) : 'new')); }));
     card.replaceChildren(h('h1', {}, title), h('p', {}, text), levels, picker, tune, h('div', { class: 'mz-btns' }, ...buttons));
     card.hidden = false; roll(0);
   }
@@ -173,7 +175,7 @@ export default function marbleView(exit, stage) {
     if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const near = H / TALL, q = Math.min(96, Math.ceil(near * dpr), Math.floor(Math.sqrt(9e6 / ((w.w + 10) * (w.h + 10))))); // big mazes get coarser tiles, or the phone runs out of memory
-    if (!layers || q !== layerQ) { layers = paintBoard(w, q); layerQ = q; }
+    if (!layers || q !== layerQ) { layers = paintBoard(w, q, WORLDS[Math.floor(level / PER)] === 'Hedge garden'); layerQ = q; }
     // Preview: the whole maze for a moment, then down to the marble.
     const fit = Math.min(W / (w.w + .6), H / (w.h + .6));
     const z = phase === 'wait' ? 0 : phase === 'preview' ? clamp((since - 1.5) / (PREVIEW - 1.5), 0, 1) : 1, e = z * z * (3 - 2 * z);
@@ -221,7 +223,9 @@ export default function marbleView(exit, stage) {
     }
     for (let i = 0; i < WALL; i++) { at(i / WALL); ctx.fillStyle = i < WALL * .55 ? '#6A311C' : '#97502F'; for (const [x, y] of bricks) ctx.fillRect(x, y, 1, 1); }
     for (let i = 0; i < WALL; i++) { at(i / WALL); for (const c of cushions) springSide(ctx, c, i / WALL); }
+    for (const g of w.gates) if (g.x + g.a > x0 && g.x < x1 && g.y + g.b > y0 && g.y < y1) for (let i = 0; i < 6; i++) { at(i / 6); gate(ctx, g, i / 6, clock); }
     put(layers.top, 1);
+    for (const g of w.gates) if (g.x + g.a > x0 && g.x < x1 && g.y + g.b > y0 && g.y < y1) gate(ctx, g, 1, clock);
     for (const c of cushions) { let k = 0; for (let y = c[1]; y < c[1] + c[3]; y++) for (let x = c[0]; x < c[0] + c[2]; x++) k = Math.max(k, 1 - (clock - (sprung[[x, y]] ?? -9)) / .5); springTop(ctx, c, k, clock); }
     for (const [x, y] of bricks) ctx.drawImage(layers.bricks[x + ',' + y], x, y, 1.01, 1.01);
     for (const [x, y, n] of layers.pots) if (x > x0 && x < x1 && y > y0 && y < y1) { at(1); ctx.fillStyle = 'rgba(4,40,42,.4)'; ctx.beginPath(); ctx.arc(x + .1, y + .13, .42, 0, 7); ctx.fill(); at(1.5); pot(ctx, x, y, n, clock); }
