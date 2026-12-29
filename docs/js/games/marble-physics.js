@@ -4,24 +4,6 @@ export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10;
 export const DEFAULTS = { board: 120, friction: 27, bounce: 35 };
 const G = 9.81, BELT = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], 'v': [0, 1] }, BELT_SPEED = .4, BELT_GRIP = 2;
 
-// # wall, X cracked wall, o hole, T TNT, F flag, * shield, S start, G goal, arrows: belts
-export const TEST = [
-  '########################',
-  '#S.#.....#.....<<<.F...#',
-  '#..#.....#.....<<<.....#',
-  '#..#.o#..#..#########v.#',
-  '#..#..#..#..#########v.#',
-  '#.....#.o#..X.....###vo#',
-  '#.....#..#..X..*..###v.#',
-  '#######..#.T###...###.v#',
-  '#........#..###...###ov#',
-  '#........#..###...###.v#',
-  '#..#######..###..o###.v#',
-  '#.........F.###o...o...#',
-  '#...........###....o..G#',
-  '########################',
-];
-
 // Which way is down, seen from the phone: x right, y toward the bottom edge, z into the screen (from deviceorientation, degrees).
 export function down(beta, gamma) {
   const b = beta * Math.PI / 180, g = gamma * Math.PI / 180;
@@ -88,9 +70,11 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
     if (w.t[best.y][best.x] === 'T' && !w.fuses.some(f => f.x === best.x && f.y === best.y)) { w.fuses.push({ x: best.x, y: best.y, left: FUSE }); on('fuse'); }
   }
 
+  // A flag counts anywhere in its lane, not only on its own tile.
+  for (let y = Math.floor(w.y) - 1; y < w.y + 1; y++) for (let x = Math.floor(w.x) - 1; x < w.x + 1; x++)
+    if (w.t[y]?.[x] === 'F' && Math.hypot(w.x - x - .5, w.y - y - .5) < 1.1 && (w.flag?.[0] !== x || w.flag?.[1] !== y)) { w.flag = [x, y]; on('flag'); }
   const cx = Math.floor(w.x), cy = Math.floor(w.y), c = w.t[cy][cx], off = Math.hypot(w.x - cx - .5, w.y - cy - .5);
   if (c === 'o' && off < HOLE && !w.shield) { w.falling = dt; w.hole = [cx + .5, cy + .5]; on('fall'); }
-  else if (c === 'F' && (w.flag?.[0] !== cx || w.flag?.[1] !== cy)) { w.flag = [cx, cy]; on('flag'); }
   else if (c === '*') { w.t[cy][cx] = '.'; w.taken.push([cx, cy]); w.shield = SHIELD; on('shield'); }
   else if (c === 'G' && off < .45) { w.done = true; on('goal'); }
 }

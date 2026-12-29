@@ -152,8 +152,25 @@ console.log('hints, coaching, offline list: ok');
 
 // Marble: real rolling physics, and a bot that tilts at most 15 degrees can finish the test maze both ways.
 const M = await import('../docs/js/games/marble-physics.js');
+// # wall, X cracked wall, o hole, T TNT, F flag, * shield, S start, G goal, arrows: belts
+const TEST = [
+  '########################',
+  '#S.#.....#.....<<<.F...#',
+  '#..#.....#.....<<<.....#',
+  '#..#.o#..#..#########v.#',
+  '#..#..#..#..#########v.#',
+  '#.....#.o#..X.....###vo#',
+  '#.....#..#..X..*..###v.#',
+  '#######..#.T###...###.v#',
+  '#........#..###...###ov#',
+  '#........#..###...###.v#',
+  '#..#######..###..o###.v#',
+  '#.........F.###o...o...#',
+  '#...........###....o..G#',
+  '########################',
+];
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`), deg = Math.PI / 180;
-assert.ok(M.TEST.every(r => r.length === M.TEST[0].length));
+assert.ok(TEST.every(r => r.length === TEST[0].length));
 near(M.slope(M.down(0, 15), M.down(0, 0))[0], Math.sin(15 * deg)); near(M.slope(M.down(40, 0), M.down(40, 0))[1], 0);
 near(M.slope(M.down(55, 0), M.down(40, 0))[1], Math.sin(15 * deg)); near(M.slope(M.down(25, 0), M.down(40, 0))[1], -Math.sin(15 * deg));
 { // 15 degrees for half a second on a frictionless open floor: v = 5/7 g sin(15) t
@@ -161,12 +178,14 @@ near(M.slope(M.down(55, 0), M.down(40, 0))[1], Math.sin(15 * deg)); near(M.slope
   for (let i = 0; i < 120; i++) M.step(w, [Math.sin(15 * deg), 0], 1 / 240, c);
   near(w.vx * c.board / 100 / M.VIEW, 5 / 7 * 9.81 * Math.sin(15 * deg) * .5, 1e-3);
 }
-function bot(points, flag, cfg = M.DEFAULTS) {
-  const w = M.world(M.TEST, flag), log = [], max = Math.sin(15 * deg); let k = 0;
-  for (let i = 0; i < 240 * 120 && !w.done; i++) {
-    let [x, y, until] = points[k]; const ex = x + .5 - w.x, ey = y + .5 - w.y;
+function bot(points, flag, cfg = M.DEFAULTS, map = TEST) {
+  const w = M.world(map, flag), log = [], max = Math.sin(15 * deg); let k = 0;
+  for (let i = 0; i < 240 * 180 && !w.done && !log.includes('respawn'); i++) {
+    let [x, y, until] = points[k]; let ex = x + .5 - w.x, ey = y + .5 - w.y;
     if (until ? log.includes(until) : Math.hypot(ex, ey) < .3 && k < points.length - 1) { k++; continue; }
-    const s = [ex * .12 - w.vx * .05, ey * .12 - w.vy * .05], n = Math.hypot(...s), q = n > max ? max / n : 1;
+    const far = Math.max(1, Math.hypot(ex, ey) / 3); ex /= far; ey /= far; // no racing down long lanes
+    const lean = (w.fuses.length ? .3 : .12) + cfg.friction / 1000 / Math.max(.1, Math.hypot(ex, ey)), s = [ex * lean - w.vx * .08, ey * lean - w.vy * .08], // enough to overcome friction, and more with a lit fuse nearby
+      n = Math.hypot(...s), q = n > max ? max / n : 1;
     M.step(w, [s[0] * q, s[1] * q], 1 / 240, cfg, e => log.push(e));
     const c = w.t[Math.floor(w.y)]?.[Math.floor(w.x)]; assert.ok(c && !'#XT'.includes(c), `marble inside a wall at ${w.x},${w.y}`);
   }
@@ -177,10 +196,43 @@ const long = bot([...toFlag, [10, 8], [10, 5], [11, 1], [14, 1], [19, 1], [21, 1
 assert.ok(long.w.done && !long.log.includes('fall') && !long.log.includes('shield'), 'long route: ' + long.log.filter(e => e !== 'hit'));
 const short = bot([[10.4, 8], [11, 7, 'fuse'], [10, 12, 'boom'], [10, 7], [11, 6], [13, 6], [15, 6], [16, 9], [16, 12], [18, 12], [20, 12], [22, 12]], [10, 11]);
 assert.ok(short.w.done && short.log.includes('shield') && !short.log.includes('fall'), 'TNT route: ' + short.log.filter(e => e !== 'hit'));
-assert.deepEqual(M.world(M.TEST, [19, 1]).flag, [19, 1]); // resumes at a saved flag
-{ const w = M.world(M.TEST, [10, 11]); w.x = 5.5; w.y = 3.5; const log = []; for (let i = 0; i < 200; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); assert.deepEqual(log, ['fall', 'respawn']); assert.equal(w.y, 11.5); }
+assert.deepEqual(M.world(TEST, [19, 1]).flag, [19, 1]); // resumes at a saved flag
+{ const w = M.world(TEST, [10, 11]); w.x = 5.5; w.y = 3.5; const log = []; for (let i = 0; i < 200; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); assert.deepEqual(log, ['fall', 'respawn']); assert.equal(w.y, 11.5); }
 // Wall outlines: closed loops, one per block plus one per courtyard, for any map.
 const { outline } = await import('../docs/js/games/marble-art.js');
 const boxes = (m) => outline((x, y) => m[y]?.[x] === '#', m[0].length, m.length, .2).map(l => l.length);
 assert.deepEqual(boxes(['##', '##']), [4]); assert.deepEqual(boxes(['###', '#.#', '###']).sort(), [4, 4]); assert.deepEqual(boxes(['#.', '.#']), [4, 4]); assert.deepEqual(boxes(['##', '#.']), [6]);
 console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w.time.toFixed(0)} s from the flag`);
+// Every level: closed, finishable without TNT from the start and from each flag, and the blast opens a shorter way.
+const { LEVELS } = await import('../docs/js/games/marble-levels.js');
+const spots = (m, ch) => m.flatMap((r, y) => [...r].flatMap((c, x) => c === ch ? [[x, y]] : []));
+function way(m, from, to, open = '') { // cheapest walk over tile centres, keeping away from holes where it can
+  const at = (x, y) => m[y]?.[x] ?? '#', id = (x, y) => y * 100 + x, ok = c => !'#XTo'.includes(c) || open.includes(c), cost = { [id(...from)]: 0 }, prev = {}, todo = [from], done = new Set();
+  while (todo.length) {
+    todo.sort((a, b) => cost[id(...b)] - cost[id(...a)]); const [x, y] = todo.pop(), i = id(x, y); if (done.has(i)) continue; done.add(i);
+    if (x === to[0] && y === to[1]) { const p = [[x, y]]; while (prev[id(...p[0])]) p.unshift(prev[id(...p[0])]); return p; }
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b, j = id(X, Y); if (!ok(at(X, Y))) continue;
+      const c = cost[i] + 1 + [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([p, q]) => at(X + p, Y + q) === 'o').length * .6; if (!(cost[j] <= c)) { cost[j] = c; prev[j] = [x, y]; todo.push([X, Y]); } }
+  }
+}
+// Only the corners of a walk: straight stretches are rolled in one go.
+const corners = p => p.filter((c, i) => c[2] || !p[i - 1] || !p[i + 1] || p[i + 1][2] || p[i + 1][0] - c[0] !== c[0] - p[i - 1][0] || p[i + 1][1] - c[1] !== c[1] - p[i - 1][1]);
+const times = LEVELS.map(({ name, map }) => {
+  const [S] = spots(map, 'S'), [G] = spots(map, 'G'), wide = map[0].length;
+  assert.ok(S && G && map.every(r => r.length === wide && r[0] === '#' && r.at(-1) === '#') && /^#+$/.test(map[0] + map.at(-1)), name + ': not closed');
+  for (const f of [S, ...spots(map, 'F')]) assert.ok(way(map, f, G), `${name}: stuck at ${f}`);
+  const safe = way(map, S, G), run = bot(corners(safe), null, M.DEFAULTS, map);
+  assert.ok(run.w.done && !run.log.includes('fall'), `${name}: ${run.log.filter(e => e !== 'hit')}`);
+  let quick = 0;
+  if (spots(map, 'T').length) {
+    const all = way(map, S, G, 'XT'); assert.ok(all.length < safe.length, name + ': the TNT saves nothing');
+    // Touch the first crate, run back, then take the new way.
+    const T = spots(map, 'T').sort((a, b) => (way(map, S, [a[0], a[1]], 'T')?.length ?? 999) - (way(map, S, [b[0], b[1]], 'T')?.length ?? 999))[0];
+    const to = way(map, S, T, 'T').slice(0, -1), away = to.filter(([x, y]) => Math.hypot(x - T[0], y - T[1]) > 3.4).at(-1), i = to.lastIndexOf(away);
+    const blown = map.map((r, y) => [...r].map((c, x) => 'XT'.includes(c) && Math.hypot(x - T[0], y - T[1]) <= M.BLAST ? '.' : c).join('')), back = to.slice(i, -1).reverse(); // no need to stop at the crate's own lane first
+    const b = bot(corners([...to, [...T, 'fuse'], ...back, [...away, 'boom'], ...way(blown, away, G)]), null, M.DEFAULTS, map);
+    assert.ok(b.w.done && b.log.includes('boom') && !b.log.includes('fall'), `${name} with TNT: ${b.log.filter(e => e !== 'hit')}, now at ${b.w.x},${b.w.y}`); quick = b.w.time;
+  }
+  return `${name} ${run.w.time.toFixed(0)} s${quick ? `, TNT ${quick.toFixed(0)} s` : ''}`;
+});
+console.log('levels: ' + times.join('; '));

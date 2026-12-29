@@ -1,9 +1,9 @@
 import { h, icon, fmtTime, calm } from '../util.js';
 import { fx, clink, roll } from '../fx.js';
-import { TEST, VIEW, R, HOLE, BLAST, FUSE, SHIELD, DEFAULTS, down, slope, world, step } from './marble-physics.js';
+import { VIEW, R, HOLE, BLAST, FUSE, SHIELD, DEFAULTS, down, slope, world, step } from './marble-physics.js';
+import { LEVELS } from './marble-levels.js';
 import { MARBLES, Ball, paintBoard, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch } from './marble-art.js';
 
-// Test board: one maze plus sliders, to find the numbers every later level is built on. Landscape, full screen.
 const KEY = 'bt-marble', DT = 1 / 240, PREVIEW = 2.6, TALL = 7.4; // TALL: cells from top to bottom of the screen
 const WALL = 9, LEAN = .026; // walls are a stack of WALL slices; LEAN is how much the top one grows with perspective
 const SLIDERS = [
@@ -16,10 +16,12 @@ const mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.
 
 export default function marbleView(exit, stage) {
   const saved = load();
-  if (saved.map !== 2) { saved.map = 2; saved.flag = saved.cfg = null; saved.used = saved.falls = 0; } // turned on its side, and the user's tuned numbers became the default
+  if (saved.map !== 3) { if (saved.map !== 2) saved.cfg = null; for (const k of ['flag', 'used', 'falls', 'best']) delete saved[k]; saved.map = 3; saved.level = 0; saved.runs = {}; } // before the levels there was one test board
   const cfg = { ...DEFAULTS, ...saved.cfg };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
-  let w = world(TEST, saved.flag), used = saved.used || 0, base = saved.falls || 0;
+  let level, run, w, used, base; // run: what is saved for this level {flag, used, falls, best}
+  function load1(i) { level = LEVELS[i] ? i : 0; saved.level = level; run = saved.runs[level] ||= {}; w = world(LEVELS[level].map, run.flag); used = run.used || 0; base = run.falls || 0; }
+  load1(saved.level);
   let phase = 'wait', since = 0, last = 0, acc = 0, raf = 0, lock = null, seen = false, clock = 0;
   let raw = null, d = null, flat = null, tilt = [0, 0], lean = [0, 0], shake = 0, born = 0, raised = w.flag ? 1 : 0, sunk = 0;
   let scars = [], flashed = 0, layers = null, layerQ = 0, sharp = 2.5, slow = 0, cam = null, bits = [];
@@ -43,9 +45,11 @@ export default function marbleView(exit, stage) {
     const out = h('b', {}, fmt(cfg[k]));
     return h('label', {}, h('span', {}, h('b', {}, name), out), h('input', { type: 'range', min, max, step: st, value: cfg[k], oninput: e => { cfg[k] = +e.target.value; out.textContent = fmt(cfg[k]); saved.cfg = cfg; save(); } }), h('small', {}, tip));
   }));
+  const levels = h('div', { class: 'mz-levels', role: 'group', 'aria-label': 'Level' });
   function show(title, text, ...buttons) {
     tune.hidden = true; picker.hidden = false;
-    card.replaceChildren(h('h1', {}, title), h('p', {}, text), picker, tune, h('div', { class: 'mz-btns' }, ...buttons));
+    levels.replaceChildren(...LEVELS.map((l, i) => { const best = saved.runs[i]?.best; return h('button', { 'aria-pressed': String(i === level), 'aria-label': `Level ${i + 1}, ${l.name}${best ? ', best ' + fmtTime(best) : ''}`, onclick: () => open(i) }, h('b', {}, String(i + 1)), h('small', {}, best ? fmtTime(best) : 'new')); }));
+    card.replaceChildren(h('h1', {}, title), h('p', {}, text), levels, picker, tune, h('div', { class: 'mz-btns' }, ...buttons));
     card.hidden = false; roll(0);
   }
   const btn = (name, f, main) => h('button', { class: main ? 'main' : '', onclick: f }, name);
@@ -66,12 +70,18 @@ export default function marbleView(exit, stage) {
   }
   const setFlat = () => { flat = d; };
 
+  // Once, when the game opens: the screen turns and Android shows its "swipe to exit" note before play, not during it.
+  async function full() {
+    if (document.fullscreenElement) return;
+    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
+    if (phase === 'gone') { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return; }
+    try { await screen.orientation?.lock?.('landscape'); } catch {}
+  }
   async function begin() {
     // iPhones ask first; it only works from a tap.
     try { await window.DeviceOrientationEvent?.requestPermission?.(); } catch {}
     addEventListener('deviceorientation', onTilt);
-    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
-    try { await screen.orientation?.lock?.('landscape'); } catch {}
+    await full(); if (phase === 'gone') return;
     awake(); card.hidden = true; root.classList.add('live'); phase = 'preview'; since = 0; fx('tap');
   }
   // Nobody touches the screen while tilting, so it would switch itself off.
@@ -85,8 +95,12 @@ export default function marbleView(exit, stage) {
   const onVisible = () => { last = 0; if (document.hidden) pause(); };
   const onFull = () => { if (!document.fullscreenElement) pause(); };
   function restart() {
-    saved.flag = null; saved.used = saved.falls = used = base = 0; save();
-    w = world(TEST); bits = []; scars = []; raised = sunk = 0; cam = null; begin();
+    run.flag = null; run.used = run.falls = 0; open(level); begin();
+  }
+  // Puts a level on the table and shows its start card.
+  function open(i) {
+    load1(i); save(); root.classList.remove('live'); phase = 'wait'; since = 0; layers = cam = null; bits = []; scars = []; sunk = 0; raised = run.flag ? 1 : 0; time.textContent = fmtTime(used);
+    show(LEVELS[level].name, run.flag ? 'Your marble is waiting at the last flag.' : 'Hold the phone sideways and tilt the marble to the rangoli.', btn(run.flag ? 'Continue' : 'Start', begin, true), ...(run.flag ? [btn('Start over', restart)] : []), tuneBtn(), btn('Leave', exit));
   }
 
   // ---------- events and particles ----------
@@ -113,15 +127,15 @@ export default function marbleView(exit, stage) {
     }
     fx({ fuse: 'tap', fall: 'bad', respawn: 'tap', flag: 'great', shield: 'great', goal: 'win' }[what]);
     const party = (x, y, n) => spray(x, y, n, 3.6, () => ({ color: any(['#E8452F', '#FFC53D', '#2FA097', '#E8468A', '#FFF3D0']), size: .1 + Math.random() * .08, vz: 3 + Math.random() * 3, g: 7, life: 1 + Math.random() * .6 }));
-    if (what === 'flag') { saved.flag = w.flag; raised = 0; party(w.flag[0] + .5, w.flag[1] - .3, 26); hint('Checkpoint saved'); }
+    if (what === 'flag') { run.flag = w.flag; raised = 0; party(w.flag[0] + .5, w.flag[1] - .3, 26); hint('Checkpoint saved'); }
     if (what === 'fuse') hint('Run!');
     if (what === 'shield') { party(w.x, w.y, 16); hint(`Nothing can hurt you for ${SHIELD} seconds`); }
     if (what === 'respawn') born = 0;
-    if (what === 'flag' || what === 'fall') { saved.used = used + w.time; saved.falls = base + w.falls + (what === 'fall' ? 1 : 0); save(); }
+    if (what === 'flag' || what === 'fall') { run.used = used + w.time; run.falls = base + w.falls + (what === 'fall' ? 1 : 0); save(); }
     if (what === 'goal') {
-      const t = used + w.time, best = saved.best && saved.best < t ? saved.best : t, falls = base + w.falls;
-      saved.best = best; saved.flag = null; saved.used = saved.falls = 0; save(); phase = 'done'; sunk = .001; roll(0); party(w.x, w.y, 70);
-      setTimeout(() => { if (phase !== 'done') return; root.classList.remove('live'); show('You made it out', `${fmtTime(t)} with ${falls} ${falls === 1 ? 'fall' : 'falls'}. Best: ${fmtTime(best)}.`, btn('Play again', restart, true), tuneBtn(), btn('Leave', exit)); }, 1500);
+      const t = used + w.time, best = run.best && run.best < t ? run.best : t, more = LEVELS[level + 1], falls = base + w.falls;
+      run.best = best; run.flag = null; run.used = run.falls = 0; save(); phase = 'done'; sunk = .001; roll(0); party(w.x, w.y, 70);
+      setTimeout(() => { if (phase !== 'done') return; root.classList.remove('live'); show('You made it out', `${fmtTime(t)} with ${falls} ${falls === 1 ? 'fall' : 'falls'}. Best: ${fmtTime(best)}.`, ...(more ? [btn('Next level', () => { open(level + 1); begin(); }, true)] : []), btn('Play again', restart, !more), btn('Leave', exit)); }, 1500);
     }
   }
 
@@ -130,7 +144,7 @@ export default function marbleView(exit, stage) {
     const W = root.clientWidth, H = root.clientHeight, dpr = Math.min(devicePixelRatio || 1, sharp);
     if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    const near = H / TALL, q = Math.min(96, Math.ceil(near * dpr));
+    const near = H / TALL, q = Math.min(96, Math.ceil(near * dpr), Math.floor(Math.sqrt(9e6 / ((w.w + 10) * (w.h + 10))))); // big mazes get coarser tiles, or the phone runs out of memory
     if (!layers || q !== layerQ) { layers = paintBoard(w, q); layerQ = q; }
     // Preview: the whole maze for a moment, then down to the marble.
     const fit = Math.min(W / (w.w + .6), H / (w.h + .6));
@@ -261,7 +275,7 @@ export default function marbleView(exit, stage) {
     try { screen.orientation?.unlock?.(); } catch {}
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   };
-  show('Marble maze', w.flag ? 'Your marble is waiting at the last flag. Pick one and roll on.' : 'Turn the phone sideways, pick a marble, and tilt it to the rangoli.', btn(w.flag ? 'Continue' : 'Start', begin, true), btn('Leave', exit));
+  open(level); full();
   raf = requestAnimationFrame(frame);
   return root;
 }
