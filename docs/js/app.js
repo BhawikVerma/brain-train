@@ -177,6 +177,7 @@ function home() {
     h('div', { class: 'links' }, ...ELSEWHERE.map(([name, what, url]) =>
       h('a', { class: 'link-row', href: url, target: '_blank', rel: 'noopener' },
         h('span', {}, h('b', {}, name), h('span', { class: 'small muted' }, what)), icon('ext', 18)))),
+    h('p', { class: 'version small muted' }),
   );
 }
 
@@ -285,7 +286,12 @@ function burst(color, n) {
 
 // ---------- router ----------
 // Play routes carry a seed (#/p/game/level/seed, #/w/step/seed): same seed = same puzzle, so Replay is exact.
+// A finished update is shown on the home page, never in the middle of a game.
+let stale = false;
+const atHome = () => !location.hash.replace(/^#\/?/, '');
+const showVersion = async () => { const el = document.querySelector('.version'), k = (await window.caches?.keys?.().catch(() => []) || []).at(-1); if (el && k) el.textContent = 'Version ' + k.replace('bt-', ''); };
 function render() {
+  if (stale && atHome()) return location.reload();
   stage.cleanup?.(); stage.cleanup = null;
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   const [r, a, b] = parts, at = r === 'p' ? 3 : r === 'w' ? 2 : 0;
@@ -298,11 +304,15 @@ function render() {
   else if (r === 'w' && workout?.[+a]) view = play(byId[workout[+a].id], workout[+a].lvl, +a);
   else if (r === 'marble') view = marbleView(() => go('#/'), stage);
   else view = home();
-  app.replaceChildren(view);
+  app.replaceChildren(view); showVersion();
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', render);
 initFx();
 render();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const sw = navigator.serviceWorker, had = sw.controller;
+  sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+  sw.addEventListener('controllerchange', () => { if (!had) return showVersion(); stale = true; if (atHome()) location.reload(); });
+}

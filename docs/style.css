@@ -341,6 +341,9 @@ p { margin: 8px 0 0; }
 .mz-pause { left: max(16px, env(safe-area-inset-left)); width: 46px; height: 46px; border-radius: 50%; display: flex; gap: 5px; align-items: center; justify-content: center; }
 .mz-pause i { width: 5px; height: 16px; border-radius: 3px; background: #C24A24; }
 .mz-time { right: max(16px, env(safe-area-inset-right)); padding: 8px 16px; border-radius: 99px; font-weight: 800; font-size: 17px; }
+.mz-level { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 50px); right: max(16px, env(safe-area-inset-right)); width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .3s; background: radial-gradient(circle, transparent 7px, #C99B62 7px 8.5px, transparent 9px) #FFF6E0; box-shadow: 0 3px 0 #C99B62, 0 8px 18px rgba(50,20,0,.35); }
+.mz-level i { width: 11px; height: 11px; border-radius: 50%; background: #1E8A83; }
+.mz.live .mz-level { opacity: 1; pointer-events: auto; }
 .mz-toast { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); padding: 9px 20px; border-radius: 99px; background: #C24A24; color: #FFF6E0; font-weight: 800; opacity: 0; pointer-events: none; white-space: nowrap; }
 .mz-toast.on { animation: mz-toast 2.2s both; }
 @keyframes mz-toast { 0% { opacity: 0; translate: 0 -30px; } 12%, 80% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -10px; } }
@@ -364,4 +367,5 @@ p { margin: 8px 0 0; }
 .mz-btns .main { flex: 0 1 220px; background: #C24A24; color: #FFF6E0; box-shadow: 0 3px 0 #842B10; }
 .mz-btns button:active { translate: 0 2px; }
 .mz :focus-visible { outline-color: #1E8A83; }
+.version { text-align: center; margin: 18px 0 4px; }
 [hidden] { display: none !important; }

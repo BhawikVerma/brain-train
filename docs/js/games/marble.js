@@ -23,7 +23,7 @@ export default function marbleView(exit, stage) {
   function load1(i) { level = LEVELS[i] ? i : 0; saved.level = level; run = saved.runs[level] ||= {}; w = world(LEVELS[level].map, run.flag); used = run.used || 0; base = run.falls || 0; }
   load1(saved.level);
   let phase = 'wait', since = 0, last = 0, acc = 0, raf = 0, lock = null, seen = false, clock = 0;
-  let raw = null, d = null, flat = null, tilt = [0, 0], lean = [0, 0], shake = 0, born = 0, raised = w.flag ? 1 : 0, sunk = 0;
+  let raw = null, d = null, flat = null, still = 0, tilt = [0, 0], lean = [0, 0], shake = 0, born = 0, raised = w.flag ? 1 : 0, sunk = 0;
   let scars = [], flashed = 0, layers = null, layerQ = 0, sharp = 2.5, slow = 0, cam = null, bits = [];
   let kind = MARBLES.find(m => m.id === saved.marble) || MARBLES[0], ball = new Ball(kind);
   const keys = new Set();
@@ -62,6 +62,7 @@ export default function marbleView(exit, stage) {
   function sense(dt) {
     if (raw) { // light smoothing (40 ms) takes the sensor's jitter out without feeling late
       const now = down(...raw), k = 1 - Math.exp(-dt / .04);
+      still = d && Math.hypot(...now.map((v, i) => v - d[i])) < .012 ? still + dt : 0; // seconds without turning faster than about 15 degrees per second
       d = d ? d.map((v, i) => v + (now[i] - v) * k) : now;
       const s = flat ? slope(d, flat) : [0, 0], a = ((screen.orientation?.angle || 0) + (turned() ? 90 : 0)) * Math.PI / 180;
       tilt = [s[0] * Math.cos(a) + s[1] * Math.sin(a), s[1] * Math.cos(a) - s[0] * Math.sin(a)];
@@ -69,6 +70,9 @@ export default function marbleView(exit, stage) {
     const k = 1 - Math.exp(-dt / .09); lean = lean.map((v, i) => v + (clamp(tilt[i], -.5, .5) - v) * k);
   }
   const setFlat = () => { flat = d; };
+  // Shows the tilt the game feels, so a wrong "flat" is visible, and sets it right with one tap.
+  const dot = h('i'), bubble = h('button', { class: 'mz-level', 'aria-label': 'Set flat: how you hold the phone now', onclick: () => { setFlat(); fx('tap'); hint('This is flat now'); } }, dot);
+  root.append(bubble);
 
   // Once, when the game opens: the screen turns and Android shows its "swipe to exit" note before play, not during it.
   async function full() {
@@ -89,7 +93,7 @@ export default function marbleView(exit, stage) {
   function pause() {
     if (phase !== 'play' && phase !== 'preview') return;
     phase = 'pause'; root.classList.remove('live');
-    show('Paused', 'The way you hold the phone when you continue counts as flat.', btn('Continue', begin2, true), tuneBtn(), btn('Start over', restart), btn('Leave', exit));
+    show('Paused', 'How you hold the phone when you continue counts as flat. The round button at the top right resets it any time.', btn('Continue', begin2, true), tuneBtn(), btn('Start over', restart), btn('Leave', exit));
   }
   const begin2 = () => { begin().then(() => { since = PREVIEW - .8; }); };
   const onVisible = () => { last = 0; if (document.hidden) pause(); };
@@ -100,7 +104,7 @@ export default function marbleView(exit, stage) {
   // Puts a level on the table and shows its start card.
   function open(i) {
     load1(i); save(); root.classList.remove('live'); phase = 'wait'; since = 0; layers = cam = null; bits = []; scars = []; sunk = 0; raised = run.flag ? 1 : 0; time.textContent = fmtTime(used);
-    show(LEVELS[level].name, run.flag ? 'Your marble is waiting at the last flag.' : 'Hold the phone sideways and tilt the marble to the rangoli.', btn(run.flag ? 'Continue' : 'Start', begin, true), ...(run.flag ? [btn('Start over', restart)] : []), tuneBtn(), btn('Leave', exit));
+    show(LEVELS[level].name, run.flag ? 'Your marble is waiting at the last flag.' : 'Hold the phone the way you like to play. That counts as flat.', btn(run.flag ? 'Continue' : 'Start', begin, true), ...(run.flag ? [btn('Start over', restart)] : []), tuneBtn(), btn('Leave', exit));
   }
 
   // ---------- events and particles ----------
@@ -252,7 +256,9 @@ export default function marbleView(exit, stage) {
     // Too slow for this phone? Draw fewer pixels rather than stutter.
     slow = phase === 'play' && dt > .022 ? slow + 1 : Math.max(0, slow - 1); if (slow > 45 && sharp > 1.25) { sharp = Math.min(sharp, devicePixelRatio || 1) * .75; slow = 0; }
     sense(dt);
-    if (phase === 'preview' && (since += dt) >= PREVIEW) { phase = 'play'; setFlat(); acc = 0; hint(seen || !matchMedia('(pointer: coarse)').matches ? 'Tilt to roll' : 'No tilt sensor found on this device'); }
+    dot.style.transform = `translate(${clamp(tilt[0] / .5, -1, 1) * 15}px, ${clamp(tilt[1] / .5, -1, 1) * 15}px)`;
+    if (phase === 'preview' && (since += dt) >= PREVIEW && raw && still < .35 && since < PREVIEW + 3) { if (since - dt < PREVIEW) hint('Hold it still for a moment'); }
+    else if (phase === 'preview' && since >= PREVIEW) { phase = 'play'; setFlat(); acc = 0; hint(seen || !matchMedia('(pointer: coarse)').matches ? 'Tilt to roll' : 'No tilt sensor found on this device'); }
     if (phase === 'play') {
       const x = w.x, y = w.y, fell = w.falls;
       for (acc += dt; acc >= DT && !w.done; acc -= DT) step(w, tilt, DT, cfg, on);
