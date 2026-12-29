@@ -1,4 +1,5 @@
-import { h, icon, shuffle, stopwatch, fmtTime, pulse, buzz } from '../util.js';
+import { h, icon, shuffle, stopwatch, fmtTime, pulse, hinter } from '../util.js';
+import { fx } from '../fx.js';
 
 const BOX = { 4: [2, 2], 6: [2, 3], 9: [3, 3] };
 
@@ -26,6 +27,32 @@ export function countSolutions(grid, n, limit = 2) {
   return count;
 }
 const popcount = m => { let c = 0; while (m) { m &= m - 1; c++; } return c; };
+
+// The easiest next cell and how to see it. `val` is the player's grid, wrong numbers included.
+export function hint(val, sol, n) {
+  const [br, bc] = BOX[n], all = [...Array(n).keys()], wrong = val.findIndex((v, i) => v && v !== sol[i]);
+  if (wrong >= 0) return { cell: wrong, from: [], text: `This ${val[wrong]} is wrong. Erase it first, or it will spoil everything you build on it.` };
+  const units = [], perRow = n / bc, V = ['top', 'middle', 'bottom'], H = ['left', 'center', 'right'];
+  for (const k of all) {
+    const r0 = Math.floor(k / perRow) * br, c0 = k % perRow * bc;
+    units.push([n === 9 ? `the ${V[r0 / 3]} ${H[c0 / 3]} box` : 'this box', all.map(j => (r0 + Math.floor(j / bc)) * n + c0 + j % bc)]);
+  }
+  const boxOf = i => units.slice(0, n).find(([, u]) => u.includes(i))[1];
+  for (const k of all) units.push([`row ${k + 1}`, all.map(j => k * n + j)], [`column ${k + 1}`, all.map(j => j * n + k)]);
+  const cands = val.map((v, i) => {
+    if (v) return [];
+    const used = new Set(boxOf(i).map(j => val[j])); for (const k of all) { used.add(val[Math.floor(i / n) * n + k]); used.add(val[k * n + i % n]); }
+    return all.map(k => k + 1).filter(d => !used.has(d));
+  });
+  for (const [name, u] of units) for (const d of all.map(k => k + 1)) {
+    const spots = u.filter(i => cands[i].includes(d));
+    if (spots.length === 1) return { cell: spots[0], from: u.filter(i => !val[i] && i !== spots[0]), text: `Where can the ${d} go in ${name}? Every white cell already sees a ${d} in its row, column or box. Only the gold one is left.` };
+  }
+  const best = val.map((_, i) => i).filter(i => !val[i]).sort((a, b) => cands[a].length - cands[b].length)[0];
+  if (best == null) return null;
+  return { cell: best, from: [], text: cands[best].length === 1 ? 'Go through 1 to 9 for the gold cell. Cross off everything in its row, column and box. One number survives.'
+    : `No simple step right now. The gold cell is down to ${cands[best].join(' or ')}. Note both, and look for a twin cell with the same pair. This one's on me: it's ${sol[best]}.` };
+}
 
 export function generate(n, givens) {
   const [br, bc] = BOX[n], sol = new Array(n * n).fill(0);
@@ -89,8 +116,9 @@ export default {
     const noteBtn = h('button', { class: 'tool', onclick: () => { noteMode = !noteMode; noteBtn.classList.toggle('on', noteMode); } }, icon('pencil', 20), 'Notes');
     const pad = h('div', { class: 'pad', style: { gridTemplateColumns: `repeat(${n},1fr)` } }, ...keys);
     const mistakeEl = h('div', { class: 'prompt' });
-    stage.append(mistakeEl, grid,
-      h('div', { class: 'tools' }, noteBtn, h('button', { class: 'tool', onclick: () => input(0) }, icon('erase', 20), 'Erase')),
+    const hints = hinter(() => { const r = hint(val, sol, n); if (!r) return; sel = r.cell; draw(); return { text: r.text, els: [cells[r.cell]], from: r.from.map(i => cells[i]) }; });
+    stage.append(mistakeEl, grid, hints.box,
+      h('div', { class: 'tools' }, hints.btn, noteBtn, h('button', { class: 'tool', onclick: () => input(0) }, icon('erase', 20), 'Erase')),
       pad);
 
     function input(d) {
@@ -99,14 +127,15 @@ export default {
       else if (noteMode) { if (!val[sel]) notes[sel] ^= 1 << d; }
       else {
         val[sel] = d; notes[sel] = 0;
-        if (d !== sol[sel]) { err.add(sel); mistakes++; buzz([30, 40, 30]); grid.classList.remove('flash-bad'); void grid.offsetWidth; grid.classList.add('flash-bad'); }
+        if (d !== sol[sel]) { err.add(sel); mistakes++; fx('bad'); grid.classList.remove('flash-bad'); void grid.offsetWidth; grid.classList.add('flash-bad'); }
         else { err.delete(sel); for (let i = 0; i < n * n; i++) if (peers(i, sel)) notes[i] &= ~(1 << d); celebrate(sel, d); }
       }
       draw();
       if (val.every((v, i) => v === sol[i])) {
         const t = elapsed(), slow = par && t > par;
         pulse([...cells.keys()].sort((a, b) => dist(a, sel) - dist(b, sel)).map(i => cells[i]), COLOR, 6);
-        api.timeout(() => api.finish({ stars: mistakes === 0 && !slow ? 3 : mistakes <= 2 ? 2 : 1, lines: [['Time', fmtTime(t)], ['Mistakes', mistakes], ...(par ? [['3-star time', fmtTime(par)]] : [])] }), 900);
+        api.timeout(() => api.finish({ stars: hints.cap(mistakes === 0 && !slow ? 3 : mistakes <= 2 ? 2 : 1), lines: [['Time', fmtTime(t)], ['Mistakes', mistakes], ...(par ? [['3-star time', fmtTime(par)]] : []), ...hints.lines()],
+          coach: [mistakes ? 'A number is only safe when you can say why nothing else fits. If you can\'t, write it as a note.' : 'To get faster, scan by number, not by cell: take the digit that is already placed most often and finish it.', 'Fullest row, column or box first. Fewer gaps, fewer questions.'] }), 900);
       }
     }
     const dist = (a, b) => Math.abs(Math.floor(a / n) - Math.floor(b / n)) + Math.abs(a % n - b % n);
@@ -117,7 +146,7 @@ export default {
       let any = false;
       for (const u of units) if (u.every(j => val[j] === sol[j])) { any = true; pulse(u.sort((a, b) => dist(a, i) - dist(b, i)).map(j => cells[j]), COLOR); }
       if (val.filter((v, j) => v === d && v === sol[j]).length === n) { any = true; pulse(cells.filter((_, j) => val[j] === d), COLOR, 15); }
-      buzz(any ? [15, 30, 25] : 10);
+      fx(any ? 'great' : 'good');
     }
     function draw() {
       const sv = sel >= 0 ? val[sel] : 0;

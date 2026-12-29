@@ -1,4 +1,5 @@
-import { h, stopwatch, fmtTime, rnd, shuffle, pulse, buzz } from '../util.js';
+import { h, stopwatch, fmtTime, rnd, shuffle, pulse, hinter } from '../util.js';
+import { fx } from '../fx.js';
 
 // Puzzles come from data/cats.json, built offline by tools/build-cats.mjs (too slow to make on a phone).
 
@@ -104,6 +105,37 @@ export function logicSolve(reg) {
 }
 const popcount = m => { let k = 0; while (m) { m &= m - 1; k++; } return k; };
 
+// The next deduction from the player's own board (st: 0 blank, 1 ruled out, 2 cat), with the reason.
+// Returns { text, from, and one of: wrong (clear it), place (a cat), out (rule out) }. Same rules as logicSolve.
+export function hint(reg, st) {
+  const n = reg.length, sol = solutions(reg, 1)[0], all = reg.flatMap((row, r) => row.map((_, c) => [r, c]));
+  const bad = all.find(([r, c]) => st[r][c] === 2 && sol[r] !== c) || all.find(([r, c]) => st[r][c] === 1 && sol[r] === c);
+  if (bad) return { wrong: bad, from: [], text: st[bad[0]][bad[1]] === 2 ? "This cat can't stay here. Take it out before you build on it." : 'This square was ruled out too early. Clear it and look again.' };
+  const clash = ([y, x], [r, c]) => y === r || x === c || reg[y][x] === reg[r][c] || touch(y, x, r, c);
+  const cats = all.filter(([r, c]) => st[r][c] === 2), cand = all.filter(p => st[p[0]][p[1]] === 0 && !cats.some(q => clash(p, q)));
+  const units = ks => ks.map(k => [[`row ${k + 1}`, p => p[0] === k], [`column ${k + 1}`, p => p[1] === k], ['this cushion', p => reg[p[0]][p[1]] === k]]).flat();
+  const live = units([...Array(n).keys()]).filter(([, f]) => !cats.some(f)).map(([name, f]) => [name, cand.filter(f)]);
+  for (const [name, o] of live) if (o.length === 1)
+    return { place: o[0], from: [], text: `Only one square is left in ${name}. Rule out everything the placed cats touch and you'll see it. This is a cat.` };
+  for (let size = 1; size < n; size++) for (const axis of [0, 1]) {
+    const masks = [...Array(n).keys()].map(k => [k, cand.reduce((m, p) => reg[p[0]][p[1]] === k ? m | 1 << p[axis] : m, 0)]).filter(x => x[1]);
+    for (let S = 1; S < 1 << n; S++) {
+      if (popcount(S) !== size) continue;
+      const inside = masks.filter(([, m]) => !(m & ~S)).map(x => x[0]); if (inside.length !== size) continue;
+      const out = cand.filter(p => S >> p[axis] & 1 && !inside.includes(reg[p[0]][p[1]])); if (!out.length) continue;
+      const lines = [...Array(n).keys()].filter(k => S >> k & 1).map(k => k + 1).join(' and ').replace(/ and (?=.* and )/g, ', '), word = axis ? 'column' : 'row';
+      return { out, from: cand.filter(p => inside.includes(reg[p[0]][p[1]])), text: size === 1
+        ? `The white squares are all this cushion has left, and they share ${word} ${lines}. So its cat uses up that ${word}: rule out the gold squares.`
+        : `${size} cushions (white) only have room in ${word}s ${lines}. ${size} cats for ${size} ${word}s, so nobody else fits there: rule out the gold squares.` };
+    }
+  }
+  for (const p of cand) {
+    const hit = live.find(([, o]) => !o.some(q => q + '' === p + '') && o.every(q => clash(p, q)));
+    if (hit) return { out: [p], from: hit[1], text: `Imagine a cat on the gold square. It would block every white square, and ${hit[0] === 'this cushion' ? 'that cushion' : hit[0]} would have no room left. So rule it out.` };
+  }
+  return null;
+}
+
 // Moves square (r, c) to a neighbouring cushion if its own stays connected and above 2 squares.
 function nudge(reg, r, c) {
   const k = reg[r][c], to = DIRS.map(([dr, dc]) => reg[r + dr]?.[c + dc]).filter(j => j !== undefined && j !== k);
@@ -201,7 +233,7 @@ export default {
       const rc = cellAt(e); if (!rc || done || !cells) return;
       const [r, c] = rc;
       st[r][c] = (st[r][c] + 1) % 3; drag = st[r][c] === 1;
-      draw(); buzz(st[r][c] === 2 ? 15 : 6);
+      draw(); fx(st[r][c] === 2 ? 'good' : 'tap');
       if (!drag) check();
     });
     const move = e => {
@@ -235,11 +267,17 @@ export default {
       done = true;
       const secs = elapsed();
       pulse(cats.map(([r, c]) => cells[r][c]), COLOR, 60);
-      api.timeout(() => api.finish({ stars: secs <= par ? 3 : secs <= par * 2 ? 2 : 1, lines: [['Time', fmtTime(secs)], ['3-star time', fmtTime(par)]] }), 700);
+      api.timeout(() => api.finish({ stars: hints.cap(secs <= par ? 3 : secs <= par * 2 ? 2 : 1), lines: [['Time', fmtTime(secs)], ['3-star time', fmtTime(par)], ...hints.lines()],
+        coach: ['Start with the smallest cushions, then any cushion that lies in a single row or column. It clears the rest of that line.', 'Look for a pair of cushions squeezed into the same two rows. Nobody else fits there.'] }), 700);
     }
     const prompt = h('div', { class: 'prompt' });
     const clear = h('button', { class: 'btn ghost', onclick: () => { if (done || !cells) return; st.forEach(row => row.fill(0)); draw(); } }, 'Clear board');
-    stage.append(prompt, board, clear);
+    const hints = hinter(() => {
+      if (done || !cells) return;
+      const r = hint(reg, st), at = p => cells[p[0]][p[1]];
+      return r && { text: r.text, from: r.from.map(at), els: (r.out || [r.place || r.wrong]).map(at) };
+    });
+    stage.append(prompt, board, hints.box, h('div', { class: 'tools' }, hints.btn), clear);
     return () => { alive = false; removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
   },
 };

@@ -1,4 +1,5 @@
-import { h, shuffle, rnd, seed, buzz } from '../util.js';
+import { h, shuffle, rnd, seed } from '../util.js';
+import { fx } from '../fx.js';
 
 // Board: array of 64, index = row*8+col, row 0 = rank 8. Pieces as FEN letters ('' = empty).
 export function parseFen(fen) {
@@ -18,6 +19,21 @@ export function applyMove(b, uci) {
 }
 
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+// How to look, per chapter (same order as `levels` before `dropped`).
+export const LOOK = [
+  'List every check. For each one: can the king move, can they block, can they take?',
+  'Go through their pieces one by one and count defenders. Zero defenders is a gift.',
+  'Look for one square that hits two things at once. Try every knight jump first, then queen checks.',
+  'Find two of their pieces on one line with the king or queen behind. The front one can\'t move, so attack it again.',
+  'Find their king or queen with something behind it on the same line. Attack the big one, take what it leaves.',
+  'Start with checks that leave the king one or two squares. Then ask which piece of yours covers those.',
+  'Find your piece standing in front of your own bishop, rook or queen. Move it away with a check or a threat.',
+  'Is their king stuck behind its own pawns? Then count who guards the back row, and remove or outnumber it.',
+  'Find the piece doing the important guarding. Attack it or offer it something, so it has to leave.',
+  'Don\'t reject a move because it loses a piece. If it forces the king out, look two moves further.',
+  'Only look at forcing moves: check, capture, threat. Their replies are so few that three moves can be counted.',
+  'Checks, captures, threats, in that order. If none works, try the same moves in the opposite order.',
+];
 const PER = 5, TIERS = ['I', 'II', 'III'];
 let data;
 
@@ -31,6 +47,7 @@ export default {
     .slice(6), dropped: 6, // hard only: Mate in 1 and Free material removed (app.js shifts saved stars)
   play(stage, lvl, api) {
     let alive = true;
+    const tip = LOOK[this.levels[lvl].chapter];
     const dots = h('div', { class: 'dots' }), prompt = h('div', { class: 'prompt' }, 'Loading…');
     const board = h('div', { class: 'chess board' });
     const oppTag = h('div', { class: 'side' }), meTag = h('div', { class: 'side me' });
@@ -44,7 +61,7 @@ export default {
       if (alive) run(shuffle(ps.slice(tier * k, (tier + 1) * k)).slice(0, PER));
     });
 
-    function run(list) {
+    const run = list => {
       const res = [];
       const dotEls = list.map(() => h('i')); dots.append(...dotEls);
       let idx = 0;
@@ -53,7 +70,7 @@ export default {
         nextBtn.style.visibility = 'hidden';
         if (idx === list.length) {
           const ok = res.filter(Boolean).length;
-          return api.finish({ stars: ok >= 5 ? 3 : ok === 4 ? 2 : ok === 3 ? 1 : 0, lines: [['Solved', `${ok}/${list.length}`]], hint: 'Solve at least 3 of 5. Look at every check and capture first.' });
+          return api.finish({ stars: ok >= 5 ? 3 : ok === 4 ? 2 : ok === 3 ? 1 : 0, lines: [['Solved', `${ok}/${list.length}`]], hint: 'Solve at least 3 of 5.', coach: [LOOK[this.levels[lvl].chapter], 'Before you touch a piece, ask what their last move left undefended. The puzzle always starts there.'] });
         }
         dotEls[idx].className = 'cur';
         puzzle(list[idx], solvedOk => {
@@ -61,7 +78,7 @@ export default {
           if (solvedOk) api.timeout(next, 700); else { nextBtn.style.visibility = 'visible'; nextBtn.onclick = next; }
         });
       }
-    }
+    };
 
     function puzzle([fen, moveStr], done) {
       const { b, turn } = parseFen(fen), moves = moveStr.split(' ');
@@ -103,15 +120,15 @@ export default {
         if (sq(want.slice(0, 2)) === tried && sq(want.slice(2, 4)) === i) {
           // shortcut: only the puzzle's line is accepted (Lichess puzzles have one best move, except rare alternative mates)
           last = applyMove(b, want); ply++; draw();
-          buzz(12);
+          fx(ply === moves.length ? 'great' : 'good');
           if (ply === moves.length) { busy = true; board.classList.add('flash-good'); prompt.textContent = 'Solved!'; api.timeout(() => { board.classList.remove('flash-good'); done(true); }, 300); }
           else { busy = true; api.timeout(() => { opp(); busy = false; }, 450); }
         } else {
-          busy = true; draw(); buzz([30, 40, 30]);
+          busy = true; draw(); fx('bad');
           board.classList.remove('flash-bad'); void board.offsetWidth; board.classList.add('flash-bad');
           prompt.textContent = 'Not this time. Here is the solution.';
           const show = () => {
-            if (ply >= moves.length) return done(false);
+            if (ply >= moves.length) { prompt.textContent = `How to spot it: ${tip}`; return done(false); }
             last = applyMove(b, moves[ply++]); draw(); api.timeout(show, 900);
           };
           api.timeout(show, 700);

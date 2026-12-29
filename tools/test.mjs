@@ -101,3 +101,82 @@ assert.equal(catsCount([[0, 0, 0], [1, 1, 1], [2, 2, 2]]), 0); // 3x3: cats alwa
 assert.equal(catsCount([[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3]], 9), 2); // 4x4: exactly 2 layouts
 assert.equal(logicSolve([[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3]]).done, false); // two answers: logic must not "solve" it
 console.log('cats bank:', Object.entries(catBank).map(([n, l]) => `${n}x${n} ${l.length}`).join(', '));
+
+// Hints: following them, and nothing else, must solve the puzzle; wrong marks must be called out first.
+const { hint: catHint, solutions } = await import('../docs/js/games/cats.js');
+for (const [n, list] of Object.entries(catBank)) for (const [s] of [...list.slice(0, 4), ...list.slice(-4)]) {
+  const reg = decode(s), sol = solutions(reg, 1)[0], st = reg.map(r => r.map(() => 0));
+  for (let k = 0; st.flat().filter(v => v === 2).length < n; k++) {
+    const x = catHint(reg, st); assert.ok(x && !x.wrong && k < 200, `cats ${n}: hint stuck`);
+    if (x.place) { assert.equal(sol[x.place[0]], x.place[1]); st[x.place[0]][x.place[1]] = 2; }
+    else for (const [r, c] of x.out) { assert.notEqual(sol[r], c); st[r][c] = 1; }
+  }
+}
+const cr = decode(catBank[7][0][0]), cs = solutions(cr, 1)[0], cst = cr.map(r => r.map(() => 0)); cst[0][cs[0]] = 1;
+assert.deepEqual(catHint(cr, cst).wrong, [0, cs[0]]);
+const { hint: nonoHint } = await import('../docs/js/games/nonogram.js');
+for (const l of nonoGame.levels) {
+  const { sol, rows, cols } = nono(l.size, l.d), st = sol.map(r => r.map(() => 0));
+  for (let x; (x = nonoHint(rows, cols, st, sol));) for (const [r, c] of x.cells) { assert.equal(x.v === 1, sol[r][c] === 1); st[r][c] = x.v; }
+  assert.deepEqual(st.map(r => r.map(v => v === 1 ? 1 : 0)), sol);
+}
+const { hint: sudoHint } = await import('../docs/js/games/sudoku.js');
+for (const l of sudokuGame.levels) {
+  const { puz, sol } = sudoku(l.n, l.givens), v = puz.slice();
+  for (let x; (x = sudoHint(v, sol, l.n));) { assert.equal(v[x.cell], 0); v[x.cell] = sol[x.cell]; }
+  assert.deepEqual(v, sol);
+}
+const { route, hint: carHint } = await import('../docs/js/games/unblock.js');
+for (const b of bank) { const p = b[b.length - 1], path = route(p.cars); path.slice(0, -1).forEach((s, k) => assert.equal(carHint(s).left, path.length - 1 - k)); }
+
+// Coaches name the real cause.
+const { coach: nbCoach } = await import('../docs/js/games/nback.js');
+assert.match(nbCoach(3, { pos: [4, 1, 2, 5, 2] }, [{ s: 'pos', i: 4, ok: false }])[0], /^1 of your 1 wrong taps matched 2 or 4/);
+const { coach: swCoach } = await import('../docs/js/games/switch.js');
+assert.match(swCoach([{ ok: false, flip: true, rule: 'color' }, { ok: true, flip: false, rule: 'color' }])[0], /100% wrong on ⇄/);
+assert.deepEqual(swCoach([{ ok: true }]), []);
+const { coach: dgCoach, PEGS } = await import('../docs/js/games/digits.js');
+assert.equal(PEGS.length, 100); assert.equal(PEGS[42], 'rain'); assert.equal(PEGS[99], 'pipe'); assert.equal(PEGS[50], 'lasso');
+assert.match(dgCoach(['42', '97'], [4, 2, 7, 9])[0], /: 97 = book\.$/);
+const { coach: trCoach } = await import('../docs/js/games/trail.js');
+assert.match(trCoach(8, 0, [{ at: 3, other: true }])[0], /around 3/);
+const { coach: rfCoach } = await import('../docs/js/games/rare.js');
+assert.ok(rfCoach(el, new Set([el[0]])).length >= 2);
+const { LOOK } = await import('../docs/js/games/chess.js');
+assert.equal(LOOK.length, chessGame.levels.length / 3 + chessGame.dropped / 3);
+
+// Offline: the service worker must cache every script.
+const swText = fs.readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
+for (const f of fs.readdirSync(new URL('../docs/js', import.meta.url), { recursive: true })) if (f.endsWith('.js')) assert.ok(swText.includes(`js/${f.replaceAll('\\', '/')}`), `${f} missing in sw.js`);
+console.log('hints, coaching, offline list: ok');
+
+// Marble: real rolling physics, and a bot that tilts at most 15 degrees can finish the test maze both ways.
+const M = await import('../docs/js/games/marble-physics.js');
+const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`), deg = Math.PI / 180;
+assert.ok(M.TEST.every(r => r.length === M.TEST[0].length));
+near(M.slope(M.down(0, 15), M.down(0, 0))[0], Math.sin(15 * deg)); near(M.slope(M.down(40, 0), M.down(40, 0))[1], 0);
+near(M.slope(M.down(55, 0), M.down(40, 0))[1], Math.sin(15 * deg)); near(M.slope(M.down(25, 0), M.down(40, 0))[1], -Math.sin(15 * deg));
+{ // 15 degrees for half a second on a frictionless open floor: v = 5/7 g sin(15) t
+  const w = M.world(['#'.repeat(40), '#S' + '.'.repeat(37) + '#', '#'.repeat(40)]), c = { ...M.DEFAULTS, friction: 0 };
+  for (let i = 0; i < 120; i++) M.step(w, [Math.sin(15 * deg), 0], 1 / 240, c);
+  near(w.vx * c.board / 100 / M.VIEW, 5 / 7 * 9.81 * Math.sin(15 * deg) * .5, 1e-3);
+}
+function bot(points, flag, cfg = M.DEFAULTS) {
+  const w = M.world(M.TEST, flag), log = [], max = Math.sin(15 * deg); let k = 0;
+  for (let i = 0; i < 240 * 120 && !w.done; i++) {
+    let [x, y, until] = points[k]; const ex = x + .5 - w.x, ey = y + .5 - w.y;
+    if (until ? log.includes(until) : Math.hypot(ex, ey) < .3 && k < points.length - 1) { k++; continue; }
+    const s = [ex * .12 - w.vx * .05, ey * .12 - w.vy * .05], n = Math.hypot(...s), q = n > max ? max / n : 1;
+    M.step(w, [s[0] * q, s[1] * q], 1 / 240, cfg, e => log.push(e));
+    const c = w.t[Math.floor(w.y)]?.[Math.floor(w.x)]; assert.ok(c && !'#XT'.includes(c), `marble inside a wall at ${w.x},${w.y}`);
+  }
+  return { w, log };
+}
+const toFlag = [[6, 1], [6, 4], [4, 4], [2, 4], [1, 5], [1, 7], [4, 7], [8, 7], [8, 2], [9, 1], [12, 1], [12, 9], [11, 10]];
+const long = bot([...toFlag, [8, 10], [5, 10], [1, 11], [1, 14], [1, 19], [1, 21], [5, 21], [6, 22], [12, 22]]);
+assert.ok(long.w.done && !long.log.includes('fall') && !long.log.includes('shield'), 'long route: ' + long.log.filter(e => e !== 'hit'));
+const short = bot([[8, 10.4], [7, 11, 'fuse'], [12, 10, 'boom'], [7, 10], [6, 11], [6, 13], [6, 15], [9, 16], [12, 16], [12, 18], [12, 20], [12, 22]], [11, 10]);
+assert.ok(short.w.done && short.log.includes('shield') && !short.log.includes('fall'), 'TNT route: ' + short.log.filter(e => e !== 'hit'));
+assert.deepEqual(M.world(M.TEST, [1, 19]).flag, [1, 19]); // resumes at a saved flag
+{ const w = M.world(M.TEST, [11, 10]); w.x = 3.5; w.y = 5.5; const log = []; for (let i = 0; i < 200; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); assert.deepEqual(log, ['fall', 'respawn']); assert.equal(w.x, 11.5); }
+console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w.time.toFixed(0)} s from the flag`);

@@ -1,4 +1,5 @@
-import { h, icon, stopwatch, fmtTime, rand, pulse, buzz } from '../util.js';
+import { h, icon, stopwatch, fmtTime, rand, pulse, hinter } from '../util.js';
+import { fx } from '../fx.js';
 
 export const clueOf = line => { const c = []; let run = 0; for (const v of line) { if (v === 1) run++; else if (run) { c.push(run); run = 0; } } if (run) c.push(run); return c.length ? c : [0]; };
 
@@ -45,6 +46,26 @@ export function lineSolvable(rows, cols) {
     }
   }
   return g.every(row => row.every(v => v !== -1));
+}
+
+// The most useful line right now (st: 0 blank, 1 filled, 2 crossed). Returns { text, from: the line, cells: what is certain, v: 1 fill / 2 cross }.
+export function hint(rows, cols, st, sol) {
+  const n = st.length;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (st[r][c] && (st[r][c] === 1) !== (sol[r][c] === 1))
+    return { wrong: true, cells: [[r, c]], from: [], text: st[r][c] === 1 ? "This square shouldn't be filled. Clear it, then recheck its row and column." : 'This square was crossed out by mistake. Clear it, then recheck its row and column.' };
+  let best = null;
+  const look = (name, clue, cells) => {
+    const line = cells.map(([r, c]) => [-1, 1, 0][st[r][c]]), res = solveLine(clue, line);
+    for (const v of [1, 0]) {
+      const news = cells.filter((_, i) => line[i] < 0 && res[i] === v), score = news.length + (v ? 100 : 0);
+      if (news.length && (!best || score > best.score)) best = { score, v: v || 2, cells: news, from: cells.filter(p => !news.includes(p)), text: v
+        ? `${name}, clue ${clue.join(' ')}: ${news.length === 1 ? 'one square is' : `${news.length} squares are`} already certain (gold). Push the blocks as far to one end as they go, then to the other. What the same block covers both times must be filled.`
+        : `${name}, clue ${clue.join(' ')}: no block can reach the gold squares any more. Mark them empty, it helps the lines that cross here.` };
+    }
+  };
+  rows.forEach((clue, r) => look(`Row ${r + 1}`, clue, st.map((_, c) => [r, c])));
+  cols.forEach((clue, c) => look(`Column ${c + 1}`, clue, st.map((_, r) => [r, c])));
+  return best;
 }
 
 export function generate(size, density) {
@@ -95,7 +116,7 @@ export default {
       }));
     }
 
-    const apply = (r, c) => { if (st[r][c] !== paint) { st[r][c] = paint; draw(r, c); } };
+    const apply = (r, c) => { if (st[r][c] !== paint) { st[r][c] = paint; fx('tap'); draw(r, c); } };
     const cellAt = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t?.dataset?.rc?.split(',').map(Number); };
     board.addEventListener('pointerdown', e => {
       const rc = cellAt(e); if (!rc) return;
@@ -110,19 +131,21 @@ export default {
       cells[r][c].classList.toggle('x', st[r][c] === 2);
       const rowOk = clueOf(st[r]).join() === rows[r].join(), colOk = clueOf(st.map(x => x[c])).join() === cols[c].join();
       // A line whose clue just became satisfied sweeps a pulse along its cells.
-      if (rowOk && !rowEls[r].classList.contains('ok')) { pulse(cells[r], COLOR, 20); buzz(12); }
-      if (colOk && !colEls[c].classList.contains('ok')) { pulse(cells.map(x => x[c]), COLOR, 20); buzz(12); }
+      if (rowOk && !rowEls[r].classList.contains('ok')) { pulse(cells[r], COLOR, 20); fx('good'); }
+      if (colOk && !colEls[c].classList.contains('ok')) { pulse(cells.map(x => x[c]), COLOR, 20); fx('good'); }
       rowEls[r].classList.toggle('ok', rowOk); colEls[c].classList.toggle('ok', colOk);
     }
     function check() {
       if (!st.every((row, r) => row.every((v, c) => (v === 1) === (sol[r][c] === 1)))) return;
       const t = elapsed();
-      api.finish({ stars: t <= par ? 3 : t <= par * 2 ? 2 : 1, lines: [['Time', fmtTime(t)], ['3-star time', fmtTime(par)]] });
+      api.finish({ stars: hints.cap(t <= par ? 3 : t <= par * 2 ? 2 : 1), lines: [['Time', fmtTime(t)], ['3-star time', fmtTime(par)], ...hints.lines()],
+        coach: ['Add up a clue plus the gaps between its blocks. The closer that is to the line length, the more squares are certain at once. Start there.', 'Mark empty squares as soon as you know them. Half the answers come from what is not there.'] });
     }
     const fillBtn = h('button', { class: 'tool on', onclick: () => setMode(1) }, h('span', { style: { width: '20px', height: '20px', borderRadius: '5px', background: 'var(--c)' } }), 'Fill');
     const xBtn = h('button', { class: 'tool', onclick: () => setMode(2) }, icon('close', 20), 'Mark empty');
+    const hints = hinter(() => { const r = hint(rows, cols, st, sol), at = ([y, x]) => cells[y][x]; return r && { text: r.text, els: r.cells.map(at), from: r.from.map(at) }; });
     const setMode = m => { mode = m; fillBtn.classList.toggle('on', m === 1); xBtn.classList.toggle('on', m === 2); };
-    stage.append(h('div', { class: 'prompt' }, 'Tap or drag to paint'), board, h('div', { class: 'tools' }, fillBtn, xBtn));
+    stage.append(h('div', { class: 'prompt' }, 'Tap or drag to paint'), board, hints.box, h('div', { class: 'tools' }, fillBtn, xBtn, hints.btn));
     return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
   },
 };

@@ -1,4 +1,6 @@
-import { h, icon, starSvg, shuffle, migrateStars, seed, calm, buzz } from './util.js';
+import { h, icon, starSvg, shuffle, migrateStars, seed, calm } from './util.js';
+import { fx, music, toggle, on, initFx } from './fx.js';
+import marbleView from './games/marble.js';
 import chess from './games/chess.js';
 import sudoku from './games/sudoku.js';
 import nonogram from './games/nonogram.js';
@@ -44,8 +46,8 @@ const streak = () => {
   return S.streak.last === day() || S.streak.last === y ? S.streak.count : 0;
 };
 
-function record(id, lvl, n) {
-  const s = stars(id), prev = s[lvl] || 0; s[lvl] = Math.max(prev, n);
+function record(id, lvl, n, practice) {
+  const s = stars(id), prev = s[lvl] || 0; if (!practice) s[lvl] = Math.max(prev, n);
   const t = day();
   if (S.streak.last !== t) {
     S.streak.count = S.streak.last === day(new Date(Date.now() - 864e5)) ? S.streak.count + 1 : 1;
@@ -160,6 +162,12 @@ function home() {
         return h('div', { class: 'hero-game' }, gameIcon(g, 18), h('div', {}, h('div', {}, g.name), h('div', { class: 'small muted' }, g.levels[w.lvl].name)));
       })),
       h('button', { class: 'btn accent', onclick: () => { workout = preview; preview = newWorkout(); go('#/w/0'); } }, done ? 'Play another' : 'Start workout')),
+    h('button', { class: 'hero marble-card', onclick: () => go('#/marble') }, gameIcon({ id: 'marble', color: '#FFC62E' }, 22),
+      h('span', {}, h('b', {}, 'Marble maze'), h('span', { class: 'small muted' }, 'Test board: tilt, roll, tune'))),
+    h('div', { class: 'tools fx-row' }, ...['music', 'sound', 'vibration'].map(k => {
+      const b = h('button', { class: 'tool', 'aria-pressed': String(on[k]), onclick: () => { toggle(k); b.setAttribute('aria-pressed', String(on[k])); } }, icon(k, 20), k[0].toUpperCase() + k.slice(1));
+      return b;
+    })),
     h('h2', {}, 'Quick games'),
     h('div', { class: 'grid' }, ...GAMES.filter(g => !g.long).map(card)),
     h('h2', {}, 'Long puzzles'),
@@ -209,9 +217,9 @@ function play(g, lvl, wstep) {
     finish: res => {
       if (finished) return; finished = true;
       timers.forEach(clearTimeout); timers.forEach(clearInterval);
-      const prev = record(g.id, lvl, res.stars);
+      const prev = record(g.id, lvl, res.stars, res.practice);
       if (res.stars) burst(g.color, res.stars);
-      buzz(res.stars ? [20, 60, 20, 60, 60] : [60]);
+      fx(res.stars || res.practice ? 'win' : 'lose');
       view.append(result(g, lvl, res, wstep, res.stars > prev && prev > 0));
     },
   };
@@ -239,11 +247,12 @@ function result(g, lvl, res, wstep, better) {
     row = [fresh, h('button', { class: 'btn ghost', onclick: () => go(`#/g/${g.id}`) }, 'All levels')];
   }
   return h('div', { class: 'sheet-wrap' }, h('div', { class: 'sheet', style: { '--c': g.color } },
-    h('div', { class: 'sheet-title' }, ok ? (res.stars === 3 ? 'Perfect' : 'Level complete') : 'Not quite'),
+    h('div', { class: 'sheet-title' }, res.practice ? 'Practice done' : ok ? (res.stars === 3 ? 'Perfect' : 'Level complete') : 'Not quite'),
     better ? h('div', { class: 'badge' }, 'New best') : null,
-    starsRow(res.stars, 3, 'big'),
+    res.practice ? null : starsRow(res.stars, 3, 'big'),
     h('div', { class: 'stats' }, ...(res.lines || []).map(([k, v]) => h('div', {}, h('span', { class: 'muted' }, k), h('b', {}, v)))),
     res.note ? h('p', { class: 'small note' }, res.note) : null,
+    res.stars < 3 && res.coach?.length ? h('div', { class: 'coach' }, h('b', {}, ok ? 'For the next star' : 'How to get it next time'), h('ul', {}, ...res.coach.map(t => h('li', {}, t)))) : null,
     !ok && res.hint ? h('p', { class: 'small muted' }, res.hint) : null,
     h('div', { class: 'sheet-row' }, ...row),
     primary));
@@ -283,14 +292,17 @@ function render() {
   if (at && !parts[at]) { parts[at] = String(newSeed()); history.replaceState(null, '', '#/' + parts.join('/')); }
   seed(at ? +parts[at] : newSeed());
   let view;
+  music(r === 'p' || r === 'g' ? a : r === 'w' ? workout?.[+a]?.id || 'home' : r === 'marble' ? r : 'home');
   if (r === 'g' && byId[a]) view = levels(byId[a]);
   else if (r === 'p' && byId[a] && unlocked(a, +b) && byId[a].levels[+b]) view = play(byId[a], +b);
   else if (r === 'w' && workout?.[+a]) view = play(byId[workout[+a].id], workout[+a].lvl, +a);
+  else if (r === 'marble') view = marbleView(() => go('#/'), stage);
   else view = home();
   app.replaceChildren(view);
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', render);
+initFx();
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

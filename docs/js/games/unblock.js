@@ -1,4 +1,5 @@
-import { h, icon, rnd, shuffle, fmtTime, stopwatch, buzz } from '../util.js';
+import { h, icon, rnd, shuffle, fmtTime, stopwatch, hinter } from '../util.js';
+import { fx } from '../fx.js';
 
 // Board is 6×6; car = [row, col, len, horiz]; car 0 is the target (row 2, horizontal) exiting right.
 const N = 6;
@@ -22,18 +23,29 @@ export function neighbours(cars) {
 }
 const solved = cars => cars[0][1] === N - 2;
 
-// Minimum number of moves (one move = slide one car any distance); -1 if unsolvable.
-export function solve(cars) {
-  const seen = new Set([key(cars)]); let frontier = [cars];
-  for (let d = 0; frontier.length; d++) {
+// Shortest solution as a list of boards, starting with `cars` itself; null if unsolvable.
+export function route(cars) {
+  const from = new Map([[key(cars), null]]); let frontier = [cars];
+  while (frontier.length) {
     const next = [];
     for (const s of frontier) {
-      if (solved(s)) return d;
-      for (const t of neighbours(s)) { const k = key(t); if (!seen.has(k)) { seen.add(k); next.push(t); } }
+      if (solved(s)) { const path = []; for (let b = s; b; b = from.get(key(b))) path.unshift(b); return path; }
+      for (const t of neighbours(s)) { const k = key(t); if (!from.has(k)) { from.set(k, s); next.push(t); } }
     }
     frontier = next;
   }
-  return -1;
+  return null;
+}
+// Minimum number of moves (one move = slide one car any distance); -1 if unsolvable.
+export const solve = cars => (route(cars)?.length ?? 0) - 1;
+
+export function hint(cars) {
+  const path = route(cars), i = path[1].findIndex((c, k) => c + '' !== cars[k] + '');
+  const [r, c, l, hz] = cars[i], [r2, c2] = path[1][i], d = hz ? c2 - c : r2 - r;
+  const [R, C] = cars[0], block = cars.filter(([y, x, len, h]) => !h && x > C && y <= R && y + len > R).length;
+  const way = hz ? (d > 0 ? 'right' : 'left') : d > 0 ? 'down' : 'up', left = path.length - 1;
+  return { car: i, left, text: (i === 0 && left === 1 ? 'The road is clear. Drive the red car out.' : `Slide the marked car ${way} ${Math.abs(d)}. From here it takes ${left} moves at best.`)
+    + (block ? ` Think backwards: ${block === 1 ? 'one car blocks' : `${block} cars block`} the red one. Where could ${block === 1 ? 'it' : 'the nearest'} go, and what is in its way there?` : '') };
 }
 
 export const BUCKETS = [[2, 4], [5, 7], [8, 11], [12, 15], [16, 20], [21, 26], [27, 99]];
@@ -111,19 +123,21 @@ export default {
         const end = () => {
           el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
           el.classList.remove('drag');
-          if (pos !== p0) { hist.push(cars.map(x => x.slice())); cars[i][hz ? 1 : 0] = pos; moves++; buzz(8); }
+          if (pos !== p0) { hist.push(cars.map(x => x.slice())); cars[i][hz ? 1 : 0] = pos; moves++; fx('tap'); }
           place(); info();
           if (solved(cars)) {
             els[0].style.transform = `translateX(${board.clientWidth}px)`; els[0].style.transition = 'transform .4s ease-in';
             const t = elapsed();
-            api.timeout(() => api.finish({ stars: moves <= opt ? 3 : moves <= Math.ceil(opt * 1.5) ? 2 : 1, lines: [['Moves', `${moves} (best ${opt})`], ['Time', fmtTime(t)]] }), 400);
+            api.timeout(() => api.finish({ stars: hints.cap(moves <= opt ? 3 : moves <= Math.ceil(opt * 1.5) ? 2 : 1), lines: [['Moves', `${moves} (best ${opt})`], ['Time', fmtTime(t)], ...hints.lines()],
+              coach: ['Start from the end: which car blocks the red one, where must it go, what blocks that? Only then touch something.', 'A car you moved twice usually went to the wrong side first. Slide it all the way before you move the next one.'] }), 400);
           }
         };
         el.addEventListener('pointermove', mv); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
       }));
-      stage.append(h('div', { class: 'tools' },
+      const hints = hinter(() => { if (solved(cars)) return; const r = hint(cars); return { text: r.text, els: [els[r.car]] }; });
+      stage.append(h('div', { class: 'tools' }, hints.btn,
         h('button', { class: 'tool', onclick: () => { if (hist.length) { cars = hist.pop(); moves--; place(); info(); } } }, icon('undo', 20), 'Undo'),
-        h('button', { class: 'tool', onclick: () => { if (hist.length) { cars = init.map(c => c.slice()); hist.length = 0; moves = 0; place(); info(); } } }, icon('reset', 20), 'Restart')));
+        h('button', { class: 'tool', onclick: () => { if (hist.length) { cars = init.map(c => c.slice()); hist.length = 0; moves = 0; place(); info(); } } }, icon('reset', 20), 'Restart')), hints.box);
     }
     return () => { alive = false; };
   },

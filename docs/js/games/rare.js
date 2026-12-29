@@ -1,4 +1,5 @@
-import { h, pick, buzz, fmtTime } from '../util.js';
+import { h, pick, fmtTime } from '../util.js';
+import { fx } from '../fx.js';
 import CATS from './rare-data.js';
 
 // Name as many items in a category as you can. Rarer answers score more.
@@ -26,6 +27,17 @@ export function find(items, text) {
   if (k.length < 5) return null;
   const near = items.filter(it => it.keys.some(x => x.length >= 5 && lev1(x, k)));
   return near.length === 1 ? near[0] : null;
+}
+
+export function coach(items, found) {
+  const missed = items.filter(x => !found.has(x)), easy = missed.filter(x => x.pts === 1), out = [], by = {};
+  for (const x of missed) (by[x.show[0].toUpperCase()] ??= []).push(x);
+  const hadLetter = L => [...found].some(x => x.show[0].toUpperCase() === L);
+  const [L, list] = Object.entries(by).sort((a, b) => hadLetter(a[0]) - hadLetter(b[0]) || b[1].length - a[1].length)[0] || [];
+  if (easy.length >= 3) out.push(`${easy.length} easy ones got away, like ${easy.slice(0, 3).map(x => x.show).join(', ')}. Empty your head of the obvious first, without stopping.`);
+  if (L && list.length > 1) out.push(`${hadLetter(L) ? `More were waiting under ${L}` : `Nothing from you under ${L}`}: ${list.slice(0, 4).map(x => x.show).join(', ')}. When you're stuck, walk the alphabet.`);
+  out.push("Stuck for 5 seconds? Change the angle: a place you've been, a film, a shop, a person. Each one opens a new drawer.");
+  return out;
 }
 
 const TIME = 90, TIER = ['Common', 'Uncommon', 'Rare'];
@@ -63,14 +75,14 @@ export default {
       const it = find(items, input.value);
       if (!input.value.trim()) return;
       input.value = '';
-      if (!it) { say('Not on the list', 'bad'); buzz(30); return; }
+      if (!it) { say('Not on the list', 'bad'); fx('bad'); return; }
       if (found.has(it)) { say(`${it.show}: already found`, 'meh'); return; }
       found.add(it); score += it.pts; scoreEl.textContent = score;
       bar.firstChild.style.width = `${Math.min(100, score / (target * 2) * 100)}%`;
       bar.classList.toggle('pass', score >= target);
       chips.prepend(h('span', { class: `rf-chip t${it.pts}` }, it.show, h('small', {}, `+${it.pts}`)));
       say(it.pts === 3 ? `Rare find! ${it.show} +3` : `${it.show} +${it.pts}`, 't' + it.pts);
-      buzz(it.pts === 3 ? [20, 40, 20, 40, 40] : 10);
+      fx(it.pts === 3 ? 'great' : 'good');
     }
     function end() {
       if (over) return; over = true; input.blur();
@@ -80,7 +92,7 @@ export default {
         stars: score >= target * 1.8 ? 3 : score >= target * 1.4 ? 2 : score >= target ? 1 : 0,
         lines: [['Points', `${score} (needed ${target})`], ['Answers', found.size], ...TIER.map((t, i) => [t, [...found].filter(x => x.pts === i + 1).length])],
         note: shown.length ? `Rare ones you could add next time: ${shown.join(', ')}${missed.length > shown.length ? '…' : ''}` : 'You found every rare answer.',
-        hint: 'Go beyond the first ideas: think of regions, alphabet runs (A…, B…) or where you have seen these before.',
+        coach: coach(items, found),
       });
     }
   },

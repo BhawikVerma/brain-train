@@ -21,7 +21,6 @@ export function rand() {
   return ((t ^ t >>> 14) >>> 0) / 4294967296;
 }
 export const rnd = n => Math.floor(rand() * n);
-export const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Brief scale + tint pulse on cells (Web Animations, so it survives className rewrites).
 export function pulse(els, color, step = 30) {
@@ -44,6 +43,12 @@ const ICONS = {
   unblock: '<rect x="3" y="8.5" width="12" height="7" rx="2"/><path d="M18 12h3M19 9.5l2 2.5-2 2.5"/>',
   switch: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
   nback: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
+  marble: '<circle cx="8" cy="8" r="4"/><path d="M3 16h12M15 16V9M9 21h12V5"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
+  vibration: '<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4 9v6M20 9v6"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
@@ -62,6 +67,19 @@ const ICONS = {
 export const icon = (name, size = 24) =>
   h('span', { class: 'icon', html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" ${P}>${ICONS[name]}</svg>` });
 export const starSvg = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
+
+// Hint button for puzzles you can't fail. `get` returns { text, els, from }: els glow gold (the answer), from glow white (the evidence).
+export function hinter(get) {
+  let used = 0;
+  const box = h('div', { class: 'hint-box', 'aria-live': 'polite', hidden: true });
+  const glow = (els, color) => els.forEach(el => el.animate(Array(2).fill({ outline: `3px solid ${color}`, outlineOffset: '-3px' }), 6000));
+  const btn = h('button', { class: 'tool', onclick: () => {
+    const r = get(); if (!r) return;
+    used++; box.hidden = false; box.textContent = r.text;
+    glow(r.from || [], '#fff'); glow(r.els, '#FFD25E');
+  } }, icon('bulb', 20), 'Hint');
+  return { btn, box, cap: n => used ? Math.min(n, 2) : n, lines: () => used ? [['Hints (3 stars need none)', used]] : [] };
+}
 
 // Stopwatch shown in the top bar; returns elapsed seconds getter.
 export function stopwatch(api) {
