@@ -180,12 +180,13 @@ near(M.slope(M.down(55, 0), M.down(40, 0))[1], Math.sin(15 * deg)); near(M.slope
 }
 let dice = 7; const seeded = () => (dice = dice * 16807 % 2147483647) / 2147483647;
 function bot(points, flag, cfg = M.DEFAULTS, map = TEST, replan) {
-  const w = M.world(map, flag, seeded), log = [], max = Math.sin(15 * deg); let k = 0;
-  for (let i = 0; i < 240 * 180 && !w.done && !log.includes('respawn'); i++) {
+  const w = M.world(map, flag, seeded), log = [], max = Math.sin(15 * deg); let k = 0, stuck = 0;
+  for (let i = 0; i < 240 * 400 && !w.done && !log.includes('respawn'); i++) {
     let [x, y, until] = points[k]; let ex = x + .5 - w.x, ey = y + .5 - w.y;
     if (until ? log.includes(until) : Math.hypot(ex, ey) < .3 && k < points.length - 1) { k++; continue; }
     const far = Math.max(1, Math.hypot(ex, ey) / 3); ex /= far; ey /= far; // no racing down long lanes
-    const lean = (w.fuses.length ? .3 : .12) + cfg.friction / 1000 / Math.max(.1, Math.hypot(ex, ey)), s = [ex * lean - w.vx * .08, ey * lean - w.vy * .08].map(v => v / (w.effect?.pull ?? 1)), // enough to overcome friction, and more with a lit fuse nearby
+    stuck = Math.hypot(w.vx, w.vy) < .3 ? stuck + 1 / 240 : 0; // tilts more when it gets nowhere
+    const lean = (w.fuses.length ? .3 : .12) + Math.min(.5, stuck * .4) + cfg.friction / 1000 / Math.max(.1, Math.hypot(ex, ey)), s = [ex * lean - w.vx * .08, ey * lean - w.vy * .08].map(v => v / (w.effect?.pull ?? 1)), // enough to overcome friction, and more with a lit fuse nearby
       n = Math.hypot(...s), q = n > max ? max / n : 1;
     M.step(w, [s[0] * q, s[1] * q], 1 / 240, cfg, e => { log.push(e); if (e === 'drop' && replan) { points = replan(w); k = 0; } });
     const c = w.t[Math.floor(w.y)]?.[Math.floor(w.x)]; assert.ok(c && !'#XTB'.includes(c), `marble inside a wall at ${w.x},${w.y}`);
@@ -213,6 +214,16 @@ console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w
   assert.ok(run('H').vx < plain * .7 && run('L').vx > plain * 1.2 && run('D').vx < 0, 'effects');
   const open = ['#'.repeat(30), '#S.%' + '.'.repeat(25) + '#', '#' + '.'.repeat(28) + '#', '#'.repeat(30)], { w, log } = go(open, 3, [Math.sin(6 * deg), 0]);
   assert.ok(log.includes('lift') && log.includes('drop') && w.x > 6, 'tornado: ' + log);
+}
+{ // Dying gives back the crate and the wall it broke, unless a flag was reached after the blast
+  const map = ['############', '#S..T.X.F..#', '############'], blow = () => { const w = M.world(map); w.fuses.push({ x: 4, y: 1, left: .01 }); for (let i = 0; i < 10; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS); return w; };
+  const a = blow(); assert.equal(a.t[1][6] + a.t[1][4], '..'); M.respawn(a); assert.equal(a.t[1].join(''), map[1]);
+  const b = blow(); b.falling = 0; b.x = 8.5; M.step(b, [0, 0], 1 / 240, M.DEFAULTS); assert.deepEqual(b.flag, [8, 1]); M.respawn(b); assert.equal(b.t[1][6] + b.t[1][4], '..');
+}
+{ // A tornado is never a free ride: at least 40% of the way is left afterwards
+  const { LEVELS } = await import('../docs/js/games/marble-levels.js');
+  for (const { name, map } of LEVELS) { const w = M.world(map, null, seeded), all = w.far[w.start[1]][w.start[0]];
+    for (const t of w.twisters) for (let i = 0; i < 40; i++) { Object.assign(w, { x: t.hx, y: t.hy, lift: M.LIFT }); M.step(w, [0, 0], 1 / 240, M.DEFAULTS); assert.ok(w.far[Math.floor(w.y)][Math.floor(w.x)] >= all * .4, name + ': dropped near the goal'); } }
 }
 { // Gates: hold the marble while shut, let it through when open, never close on it
   const map = ['#########', '#S..M...#', '#...M...#', '#########'], w = M.world(map); let held = 0;
@@ -245,7 +256,7 @@ const times = LEVELS.map(({ name, map }) => {
   let rooms = 0, links = 0, used = 0; const shut = c => '#BX'.includes(c);
   for (let y = 1; y < map.length; y += 3) for (let x = 1; x < wide; x += 3) { rooms++; links += !shut(map[y][x + 2]) + !shut(map[y + 2][x]); used += safe.some(([a, b]) => a >= x && a < x + 2 && b >= y && b < y + 2); }
   assert.equal(links, rooms - 1, name + ': more than one way'); assert.ok(used / rooms < .6, `${name}: too few dead ends`);
-  assert.ok(run.w.done && !run.log.includes('fall'), `${name}: ${run.log.filter(e => e !== 'hit')}`);
+  assert.ok(run.w.done && !run.log.includes('fall'), `${name}: ${run.log.filter(e => e !== 'hit')}, now at ${run.w.x.toFixed(1)},${run.w.y.toFixed(1)}`);
   let quick = 0;
   if (spots(map, 'T').length) {
     const all = way(map, S, G, 'XT'); assert.ok(all.length < safe.length, name + ': the TNT saves nothing');

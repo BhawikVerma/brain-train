@@ -19,13 +19,17 @@ export function slope(d, d0) {
 
 export function world(map, flag, rand = Math.random) {
   const t = map.map(r => [...r]);
-  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
+  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], undo: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
   t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
   t.forEach((row, y) => row.forEach((c, x) => { // neighbouring gate tiles are one gate
     if (c !== 'M' || row[x - 1] === 'M' || t[y - 1]?.[x] === 'M') return;
     let a = 1, b = 1; while (row[x + a] === 'M') a++; while (t[y + b]?.[x] === 'M') b++;
     w.gates.push({ x, y, a, b, shut: false, k: 1, soon: false, off: (x * 7 + y * 3) % GATE });
   }));
+  // Steps to the goal from every tile, walls and cracked walls closed.
+  const goal = t.flatMap((row, y) => row.flatMap((c, x) => c === 'G' ? [[x, y]] : []));
+  w.far = t.map(row => row.map(() => 0));
+  for (const q = goal, seen = new Set(goal.map(String)); q.length;) { const [x, y] = q.shift(); for (const n of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (!solid(t[n[1]]?.[n[0]]) && !seen.has(String(n))) { seen.add(String(n)); w.far[n[1]][n[0]] = w.far[y][x] + 1; q.push(n); } }
   if (flag && t[flag[1]]?.[flag[0]] === 'F') w.flag = flag;
   respawn(w);
   return w;
@@ -33,13 +37,14 @@ export function world(map, flag, rand = Math.random) {
 export function respawn(w) {
   const [x, y] = w.flag || w.start;
   Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, falling: 0, shield: 0, effect: null, lift: 0 });
-  for (const [a, b, c] of w.taken) w.t[b][a] = c; // what you picked up is back for the next try
-  w.taken = [];
+  for (const [a, b, c] of [...w.taken, ...w.undo]) w.t[b][a] = c; // what you picked up or blew up since the last flag is back
+  w.taken = []; w.undo = []; w.fuses = []; for (const t of w.twisters) t.gone = false;
 }
-// Where a tornado may drop the marble: open floor, some way off, with no hole next to it.
+// Where a tornado may drop the marble: open floor, some way off, with no hole next to it. Never a free ride:
+// at least 40% of the way is left, and it gains at most 20%.
 function landing(w) {
-  const free = [];
-  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && Math.hypot(x - w.x, y - w.y) > 6 && w.twisters.every(t => Math.hypot(t.hx - x, t.hy - y) > 3) && [-1, 0, 1].every(a => [-1, 0, 1].every(b => w.t[y + a]?.[x + b] !== 'o'))) free.push([x, y]); }));
+  const all = w.far[w.start[1]][w.start[0]], least = Math.max(all * .4, w.far[Math.floor(w.y)][Math.floor(w.x)] - all * .2), free = [];
+  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && w.far[y][x] >= least && Math.hypot(x - w.x, y - w.y) > 6 && w.twisters.every(t => Math.hypot(t.hx - x, t.hy - y) > 3) && [-1, 0, 1].every(a => [-1, 0, 1].every(b => w.t[y + a]?.[x + b] !== 'o'))) free.push([x, y]); }));
   return free[Math.floor(w.rand() * free.length)] || w.flag || w.start;
 }
 const solid = c => c === '#' || c === 'B' || c === 'X' || c === 'T' || c === undefined;
@@ -94,18 +99,19 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
 
   // A flag counts anywhere in its lane, not only on its own tile.
   for (let y = Math.floor(w.y) - 1; y < w.y + 1; y++) for (let x = Math.floor(w.x) - 1; x < w.x + 1; x++)
-    if (w.t[y]?.[x] === 'F' && Math.hypot(w.x - x - .5, w.y - y - .5) < 1.1 && (w.flag?.[0] !== x || w.flag?.[1] !== y)) { w.flag = [x, y]; on('flag'); }
+    if (w.t[y]?.[x] === 'F' && Math.hypot(w.x - x - .5, w.y - y - .5) < 1.1 && (w.flag?.[0] !== x || w.flag?.[1] !== y)) { w.flag = [x, y]; w.undo = []; on('flag'); }
   const cx = Math.floor(w.x), cy = Math.floor(w.y), c = w.t[cy][cx], off = Math.hypot(w.x - cx - .5, w.y - cy - .5);
   if (c === 'o' && off < HOLE && !w.shield) { w.falling = dt; w.hole = [cx + .5, cy + .5]; on('fall'); }
   else if (c === '*') { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.shield = SHIELD; if (w.effect?.name !== 'light') w.effect = null; on('shield'); }
   else if (EFFECTS[c] && !(w.shield && c !== 'L')) { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.effect = { ...EFFECTS[c], left: EFFECTS[c].time }; on(w.effect.name); }
   else if (c === 'G' && off < .45) { w.done = true; on('goal'); }
-  if (!w.shield && !w.falling && !w.done && w.twisters.some(t => Math.hypot(t.x - w.x, t.y - w.y) < .62)) { w.lift = dt; w.effect = null; on('lift'); }
+  const caught = !w.shield && !w.falling && !w.done && w.twisters.find(t => !t.gone && Math.hypot(t.x - w.x, t.y - w.y) < .62);
+  if (caught) { caught.gone = true; w.lift = dt; w.effect = null; on('lift'); } // one catch per life, then it has blown itself out
 }
 function explode(w, f, on) {
-  w.t[f.y][f.x] = '.';
+  w.t[f.y][f.x] = '.'; w.undo.push([f.x, f.y, 'T']);
   const broke = [];
-  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === 'X' && Math.hypot(x - f.x, y - f.y) <= BLAST) { row[x] = '.'; broke.push([x, y]); } }));
+  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === 'X' && Math.hypot(x - f.x, y - f.y) <= BLAST) { row[x] = '.'; broke.push([x, y]); w.undo.push([x, y, 'X']); } }));
   on('boom', { ...f, broke });
   if (!w.shield && !w.falling && Math.hypot(w.x - f.x - .5, w.y - f.y - .5) < BLAST) { w.falling = .01; w.hole = null; on('fall'); }
 }

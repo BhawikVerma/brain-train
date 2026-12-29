@@ -2,9 +2,9 @@ import { h, icon, fmtTime, calm } from '../util.js';
 import { fx, clink, roll } from '../fx.js';
 import { VIEW, R, HOLE, BLAST, FUSE, SHIELD, LIFT, EFFECTS, DEFAULTS, down, slope, world, step } from './marble-physics.js';
 import { LEVELS, WORLDS, PER } from './marble-levels.js';
-import { MARBLES, Ball, paintBoard, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch, springSide, springTop, gate, token, twister, TONES } from './marble-art.js';
+import { MARBLES, Ball, paintBoard, brickTop, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch, springSide, springTop, gate, token, twister, TONES } from './marble-art.js';
 
-const KEY = 'bt-marble', DT = 1 / 240, PREVIEW = 2.6, TALL = 7.4; // TALL: cells from top to bottom of the screen
+const KEY = 'bt-marble', DT = 1 / 240, PREVIEW = 2.6, TALL = 10.5; // TALL: cells from top to bottom of the screen
 const WALL = 9, LEAN = .026; // walls are a stack of WALL slices; LEAN is how much the top one grows with perspective
 const SLIDERS = [
   ['board', 'Board size', 30, 200, 5, v => `${v} cm`, 'Bigger is slower'],
@@ -16,7 +16,7 @@ const mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.
 
 export default function marbleView(exit, stage) {
   const saved = load();
-  if (saved.map !== 4) { if (!(saved.map > 1)) saved.cfg = null; for (const k of ['flag', 'used', 'falls', 'best']) delete saved[k]; saved.map = 4; saved.level = 0; saved.runs = {}; } // new mazes: old flags and times no longer fit
+  if (saved.map !== 5) { if (!(saved.map > 1)) saved.cfg = null; for (const k of ['flag', 'used', 'falls', 'best']) delete saved[k]; saved.map = 5; saved.level = 0; saved.runs = {}; } // new mazes: old flags and times no longer fit
   const cfg = { ...DEFAULTS, ...saved.cfg };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
   let level, run, w, used, base; // run: what is saved for this level {flag, used, falls, best}
@@ -82,7 +82,7 @@ export default function marbleView(exit, stage) {
   function drawMap() {
     map.classList.toggle('on', phase === 'play'); // the overview at the start needs the whole screen
     if (saved.noMap || phase !== 'play') return;
-    const p = 3, q = Math.min(210 / w.w, 112 / w.h) * p; // 3 pixels per point keeps it sharp
+    const p = 3, q = Math.min(230 / w.w, 124 / w.h) * p; // 3 pixels per point keeps it sharp
     if (!mini) {
       map.width = Math.round(w.w * q); map.height = Math.round(w.h * q); map.style.width = map.width / p + 'px'; map.style.height = map.height / p + 'px';
       mini = document.createElement('canvas'); mini.width = map.width; mini.height = map.height; const g = mini.getContext('2d'); g.scale(q, q);
@@ -136,7 +136,7 @@ export default function marbleView(exit, stage) {
   function on(what, v) {
     if (what === 'hit') { clink(v); if (v > .35) { spray(w.x, w.y, 4, 1.2, dust); shake = Math.max(shake, Math.min(.05, v * .03)); } return; }
     if (what === 'boom') {
-      fx('boom'); shake = .45; flashed = .12;
+      fx('boom'); mini = null; shake = .45; flashed = .12;
       const x = v.x + .5, y = v.y + .5, few = calm() ? .4 : 1, r = Math.random, ring = (n, f) => { for (let i = 0; i < n * few; i++) { const a = (i + r()) / (n * few) * 6.283; f(Math.cos(a), Math.sin(a)); } };
       scars.push({ x, y, at: clock });
       bit(x, y, { type: 'flash', life: .13 });
@@ -160,7 +160,7 @@ export default function marbleView(exit, stage) {
     if (what === 'lift') hint('Caught by the tornado');
     if (what === 'drop') { born = 0; hint('Where are you now?'); spray(w.x, w.y, 14, 2, dust); }
     if (TONES[what]) { spray(w.x, w.y, 18, 2.6, () => ({ color: any(TONES[what]), size: .12, life: .6, g: 0, soft: true })); hint({ dizzy: 'Dizzy! Your tilt is reversed', heavy: 'Heavy! The marble is slow to get going', light: 'Light! The marble speeds up fast' }[what]); }
-    if (what === 'respawn') born = 0;
+    if (what === 'respawn') { born = 0; mini = null; scars = scars.filter(c => w.t[Math.floor(c.y)][Math.floor(c.x)] !== 'T'); }
     if (what === 'flag' || what === 'fall') { run.used = used + w.time; run.falls = base + w.falls + (what === 'fall' ? 1 : 0); save(); }
     if (what === 'goal') {
       const t = used + w.time, best = run.best && run.best < t ? run.best : t, more = LEVELS[level + 1], falls = base + w.falls;
@@ -174,7 +174,7 @@ export default function marbleView(exit, stage) {
     const W = root.clientWidth, H = root.clientHeight, dpr = Math.min(devicePixelRatio || 1, sharp);
     if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    const near = H / TALL, q = Math.min(96, Math.ceil(near * dpr), Math.floor(Math.sqrt(9e6 / ((w.w + 10) * (w.h + 10))))); // big mazes get coarser tiles, or the phone runs out of memory
+    const near = H / TALL, q = Math.min(96, Math.ceil(near * dpr), Math.floor(Math.sqrt(13e6 / ((w.w + 10) * (w.h + 10))))); // big mazes get coarser tiles, or the phone runs out of memory
     if (!layers || q !== layerQ) { layers = paintBoard(w, q, WORLDS[Math.floor(level / PER)] === 'Hedge garden'); layerQ = q; }
     // Preview: the whole maze for a moment, then down to the marble.
     const fit = Math.min(W / (w.w + .6), H / (w.h + .6));
@@ -190,7 +190,7 @@ export default function marbleView(exit, stage) {
     const jx = calm() ? 0 : (Math.random() - .5) * shake, jy = calm() ? 0 : (Math.random() - .5) * shake, cx = cam.x + jx, cy = cam.y + jy;
     // Height above the floor (0..1 = wall height) moves things outward from the screen's middle and along the tilt.
     const at = z1 => { const m = s * dpr * (1 + LEAN * z1); ctx.setTransform(m, 0, 0, m, W * dpr / 2 - cx * m + lean[0] * .24 * z1 * s * dpr, H * dpr / 2 - cy * m + (lean[1] * .24 - .07) * z1 * s * dpr); };
-    const put = ({ c, m }, z1) => { at(z1); ctx.drawImage(c, -m, -m, c.width / layerQ, c.height / layerQ); };
+    const put = ({ c, m, q: own }, z1) => { at(z1); ctx.drawImage(c, -m, -m, c.width / own, c.height / own); };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#245A3F'; ctx.fillRect(0, 0, cv.width, cv.height);
     put(layers.floor, 0);
 
@@ -227,7 +227,7 @@ export default function marbleView(exit, stage) {
     put(layers.top, 1);
     for (const g of w.gates) if (g.x + g.a > x0 && g.x < x1 && g.y + g.b > y0 && g.y < y1) gate(ctx, g, 1, clock);
     for (const c of cushions) { let k = 0; for (let y = c[1]; y < c[1] + c[3]; y++) for (let x = c[0]; x < c[0] + c[2]; x++) k = Math.max(k, 1 - (clock - (sprung[[x, y]] ?? -9)) / .5); springTop(ctx, c, k, clock); }
-    for (const [x, y] of bricks) ctx.drawImage(layers.bricks[x + ',' + y], x, y, 1.01, 1.01);
+    for (const [x, y] of bricks) ctx.drawImage(layers.bricks[x + ',' + y] ||= brickTop(x, y, layerQ), x, y, 1.01, 1.01);
     for (const [x, y, n] of layers.pots) if (x > x0 && x < x1 && y > y0 && y < y1) { at(1); ctx.fillStyle = 'rgba(4,40,42,.4)'; ctx.beginPath(); ctx.arc(x + .1, y + .13, .42, 0, 7); ctx.fill(); at(1.5); pot(ctx, x, y, n, clock); }
     for (const [x, y] of crates) {
       const f = w.fuses.find(a => a.x === x && a.y === y); at(.9);
@@ -235,7 +235,7 @@ export default function marbleView(exit, stage) {
       if (f) for (let i = 0; i < 2; i++) bit(sx, sy, { vx: (Math.random() - .5) * 3, vy: (Math.random() - .8) * 3, color: any(['#FFF3C4', '#FFC53D', '#F2762B']), size: .07, life: .3, g: 0, soft: true });
     }
     at(0); particles(true); if (!w.lift) marble();
-    for (const t of w.twisters) if (t.x > x0 && t.x < x1 && t.y > y0 && t.y < y1 + 1) twister(ctx, t.x, t.y, clock);
+    for (const t of w.twisters) if ((!t.gone || (w.lift && Math.hypot(t.x - w.x, t.y - w.y) < 1.5)) && t.x > x0 && t.x < x1 && t.y > y0 && t.y < y1 + 1) twister(ctx, t.x, t.y, clock);
     if (w.lift) marble();
     for (const [x, y] of flags) flag(ctx, x + .5, y + .5, clock, w.flag?.[0] === x && w.flag?.[1] === y ? 1 - Math.pow(1 - raised, 3) * Math.cos(raised * 9) : 0);
     cells((c, x, y) => { if (c === 'G') beam(ctx, x + .5, y + .5, clock); });

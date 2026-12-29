@@ -113,7 +113,7 @@ const BLOOMS = [['#F59A1B', '#FFC53D'], ['#E2572B', '#FF8A4C'], ['#F2B705', '#FF
 const leaf = (ctx, x, y, a, l, c) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(l * .5, -l * .34, l, 0); ctx.quadraticCurveTo(l * .5, l * .34, 0, 0); ctx.fill(); ctx.restore(); };
 
 // Old brick, cracked through: the top of one cell.
-function brickTop(x, y, q) {
+export function brickTop(x, y, q) {
   const c = document.createElement('canvas'); c.width = c.height = q; const g = c.getContext('2d'); g.scale(q, q); g.translate(-x, -y);
   g.save(); g.beginPath(); g.rect(x + .02, y + .02, .96, .96); g.clip();
   g.fillStyle = '#8F4A2E'; g.fillRect(x, y, 1, 1);
@@ -132,7 +132,7 @@ function brickTop(x, y, q) {
 const GARDEN = ['#2E7D3A', '#3F9A48', '#58B35A', '#7CCB6B', '#256B37'];
 export function paintBoard(w, q, garden) {
   const at = (x, y) => w.t[y]?.[x];
-  const layer = (f, m = 0) => { const c = document.createElement('canvas'); c.width = (w.w + m * 2) * q; c.height = (w.h + m * 2) * q; const g = c.getContext('2d'); g.scale(q, q); g.translate(m, m); f(g); return { c, m }; };
+  const layer = (f, m = 0, part = 1) => { const full = q; { const q = full * part; const c = document.createElement('canvas'); c.width = (w.w + m * 2) * q; c.height = (w.h + m * 2) * q; const g = c.getContext('2d'); g.scale(q, q); g.translate(m, m); f(g); return { c, m, q }; } };
   const wall = outline((x, y) => at(x, y) === '#', w.w, w.h, .2), bricks = {};
   const inside = (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h;
 
@@ -172,7 +172,7 @@ export function paintBoard(w, q, garden) {
     for (const [o, b, a] of [[.2, .1, .34], [.02, .16, .42]]) { g.shadowColor = `rgba(82,42,14,${a})`; g.shadowBlur = b * q; g.shadowOffsetX = o * q; g.shadowOffsetY = o * 1.15 * q; g.fillStyle = '#1B6B68'; wall.trace(g); g.fill(); }
     g.restore();
   }, LAWN);
-  const side = a => layer(g => { g.fillStyle = a; wall.trace(g); g.fill(); });
+  const side = a => layer(g => { g.fillStyle = a; wall.trace(g); g.fill(); }, 0, .5); // plain colour: half the pixels will do
   const pots = [];
   const top = layer(g => {
     g.save(); wall.trace(g); g.clip();
@@ -191,7 +191,6 @@ export function paintBoard(w, q, garden) {
     wall.trace(g); g.strokeStyle = garden ? 'rgba(205,255,150,.6)' : 'rgba(190,255,240,.55)'; g.lineWidth = .03; g.stroke();
     for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
       const c = at(x, y);
-      if (c === 'X') bricks[x + ',' + y] = brickTop(x, y, q);
       if (c === '#' && garden) {
         if (x % 3 === 0 && y % 3 === 0 && hash(x, y, 81) < .2) pots.push([x + .5, y + .5, Math.floor(hash(x, y, 80) * 4)]);
         else if (hash(x, y, 82) < .4) flower(g, x + .3 + hash(x, y, 83) * .4, y + .3 + hash(x, y, 84) * .4, .1, ...(hash(x, y, 85) < .5 ? ['#FFFFFF', '#FFE9A8'] : ['#FF8FB8', '#FFD9E6']));
