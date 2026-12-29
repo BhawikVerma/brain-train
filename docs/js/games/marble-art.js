@@ -1,0 +1,322 @@
+// Looks of the marble maze: glass marbles, the courtyard board (painted once into layers) and its small moving parts.
+// Units are cells unless a name ends in Px. Nothing here changes the game.
+const TAU = Math.PI * 2;
+const hash = (x, y, k = 0) => { let n = Math.imul(x * 374761393 + y * 668265263 + k * 2147483 | 0, 1274126177); n ^= n >>> 15; n = Math.imul(n, 2246822519); return ((n ^ n >>> 13) >>> 0) / 2 ** 32; };
+const rgb = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+
+// ---------- marbles ----------
+// glass: ribbons float inside tinted glass. solid: swirls on the surface.
+export const MARBLES = [
+  { id: 'kancha', name: 'Kancha', dark: '#07482F', light: '#3FCB86', ribbons: ['#D8FFE6', '#8DF0B8'], arms: 3, twist: 2.4, thin: .74, bubbles: 9 },
+  { id: 'cat', name: "Cat's eye", dark: '#5E7F92', light: '#DDF3FA', ribbons: ['#F2B705', '#E4572E', '#1D7FD1'], arms: 3, twist: .9, thin: .6, bubbles: 2 },
+  { id: 'doodh', name: 'Doodh', solid: ['#FBF6EA', '#E2572B', '#F6B23C'] },
+  { id: 'cola', name: 'Cola', dark: '#431705', light: '#D9822B', ribbons: ['#FFE0A3', '#FFB84D'], arms: 2, twist: 3.2, thin: .8, bubbles: 14 },
+  { id: 'raat', name: 'Raat', dark: '#0B1246', light: '#3D62E0', ribbons: ['#FFD97A', '#9FE7FF'], arms: 4, twist: 1.7, thin: .84, bubbles: 12 },
+  { id: 'gulabi', name: 'Gulabi', solid: ['#F0458B', '#FFD3E4', '#7A1450'] },
+].map((k, i) => ({
+  ...k, dark: k.dark && rgb(k.dark), light: k.light && rgb(k.light), ribbons: k.ribbons?.map(rgb), solid: k.solid?.map(rgb), glow: rgb(k.light || k.solid[0]),
+  dots: [...Array(k.bubbles || 0)].map((_, j) => [0, 1, 2].map(a => (hash(i, j, a) - .5) * 1.15).concat(.05 + hash(i, j, 3) * .06)),
+}));
+
+const N = 96, H = N / 2, LIGHT = [-.46, -.56, .69];
+export class Ball {
+  constructor(kind) {
+    this.kind = kind; this.m = [1, 0, 0, 0, 1, 0, 0, 0, 1]; this.roll(.9, .5, 1);
+    this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = N;
+    this.ctx = this.cv.getContext('2d'); this.img = this.ctx.createImageData(N, N);
+  }
+  /** Rolls by (dx, dy) without slipping, for a marble of radius r. */
+  roll(dx, dy, r) {
+    const len = Math.hypot(dx, dy); if (len < 1e-6) return;
+    const a = len / r, c = Math.cos(a), s = Math.sin(a), t = 1 - c, x = -dy / len, y = dx / len, m = this.m;
+    const q = [t * x * x + c, t * x * y, s * y, t * x * y, t * y * y + c, -s * x, -s * y, s * x, c], o = [];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o.push(q[i * 3] * m[j] + q[i * 3 + 1] * m[3 + j] + q[i * 3 + 2] * m[6 + j]);
+    // Keep it a rotation: rounding errors would slowly squash the marble.
+    const n = Math.hypot(o[0], o[1], o[2]); o[0] /= n; o[1] /= n; o[2] /= n;
+    const d = o[0] * o[3] + o[1] * o[4] + o[2] * o[5]; for (let i = 0; i < 3; i++) o[3 + i] -= d * o[i];
+    const k = Math.hypot(o[3], o[4], o[5]); o[3] /= k; o[4] /= k; o[5] /= k;
+    o[6] = o[1] * o[5] - o[2] * o[4]; o[7] = o[2] * o[3] - o[0] * o[5]; o[8] = o[0] * o[4] - o[1] * o[3];
+    this.m = o;
+  }
+  paint() {
+    const { m, kind: K, img } = this, out = img.data;
+    for (let py = 0, i = 0; py < N; py++) for (let px = 0; px < N; px++, i += 4) {
+      const x = (px + .5 - H) / (H - 1), y = (py + .5 - H) / (H - 1), rr = x * x + y * y;
+      if (rr > 1.04) { out[i + 3] = 0; continue; }
+      const z = Math.sqrt(Math.max(0, 1 - rr)), lit = Math.max(0, x * LIGHT[0] + y * LIGHT[1] + z * LIGHT[2]);
+      let r, g, b;
+      if (K.solid) {
+        const ox = m[0] * x + m[3] * y + m[6] * z, oy = m[1] * x + m[4] * y + m[7] * z, oz = m[2] * x + m[5] * y + m[8] * z;
+        const s = Math.sin(3.1 * oy + 2.2 * Math.sin(1.9 * ox + 1.3 * oz) + 1.2 * oz), a = Math.min(1, Math.max(0, (s - .35) * 7)), c = Math.min(1, Math.max(0, (-s - .72) * 9));
+        const [A, B, C] = K.solid, sh = .5 + .55 * lit;
+        r = (A[0] + (B[0] - A[0]) * a + (C[0] - A[0]) * c) * sh; g = (A[1] + (B[1] - A[1]) * a + (C[1] - A[1]) * c) * sh; b = (A[2] + (B[2] - A[2]) * a + (C[2] - A[2]) * c) * sh;
+      } else {
+        // Light enters top left and gathers bottom right, as in real glass.
+        const through = Math.max(0, (x * .63 + y * .77) * .75 + .3), body = Math.min(1, .18 + through * through * 1.25 + lit * .2) * (.45 + .55 * z);
+        r = K.dark[0] + (K.light[0] - K.dark[0]) * body; g = K.dark[1] + (K.light[1] - K.dark[1]) * body; b = K.dark[2] + (K.light[2] - K.dark[2]) * body;
+        for (let s = 5; s >= 0; s--) { // six samples through the glass, back to front
+          const vx = x * .9, vy = y * .9, vz = z * (s / 2.5 - 1) * -.9;
+          const ox = m[0] * vx + m[3] * vy + m[6] * vz, oy = m[1] * vx + m[4] * vy + m[7] * vz, oz = m[2] * vx + m[5] * vy + m[8] * vz, rad = ox * ox + oy * oy;
+          if (rad < .5) {
+            const an = (Math.atan2(oy, ox) + K.twist * oz + 9.42) * K.arms / TAU, f = an - Math.floor(an), e = Math.abs(f - .5) * 2, d = (e - K.thin) / (1 - K.thin);
+            if (d > 0) { const c = K.ribbons[Math.round(an) % K.ribbons.length], q = Math.min(.6, d * 1.1) * (1 - rad * 1.7), l = .72 + .28 * lit; r += (c[0] * l - r) * q; g += (c[1] * l - g) * q; b += (c[2] * l - b) * q; }
+          }
+          for (const [bx, by, bz, br] of K.dots) { const d = (ox - bx) ** 2 + (oy - by) ** 2 + (oz - bz) ** 2; if (d < br * br * 2) { const q = d > br * br * .8 ? .3 : .13; r += (255 - r) * q; g += (255 - g) * q; b += (255 - b) * q; } }
+        }
+      }
+      const rim = (1 - z) ** 3, dark = 1 - rim * .55, spec = Math.max(0, x * -.33 + y * -.42 + z * .845) ** 70 * 1.1, soft = Math.max(0, lit) ** 9 * .16, back = Math.max(0, (x * .6 + y * .74) - .72) * rim * 1.6, w = Math.min(1, spec + soft + back);
+      out[i] = r * dark + (255 - r * dark) * w; out[i + 1] = g * dark + (255 - g * dark) * w; out[i + 2] = b * dark + (255 - b * dark) * w;
+      out[i + 3] = 255 * Math.min(1, Math.max(0, (1 - Math.sqrt(rr)) * H + .5));
+    }
+    this.ctx.putImageData(img, 0, 0);
+    return this.cv;
+  }
+}
+
+// ---------- the board, painted once ----------
+const LAWN = 5; // cells of garden around the courtyard, enough to fill a wide screen in the overview
+// Outline of all cells where f is true, as one path with rounded corners.
+export function outline(f, w, h, r) {
+  const next = new Map(), add = (a, b, c, d) => { const k = a + ',' + b; if (!next.has(k)) next.set(k, []); next.get(k).push([c, d]); };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (f(x, y)) {
+    if (!f(x, y - 1)) add(x, y, x + 1, y); if (!f(x + 1, y)) add(x + 1, y, x + 1, y + 1);
+    if (!f(x, y + 1)) add(x + 1, y + 1, x, y + 1); if (!f(x - 1, y)) add(x, y + 1, x, y);
+  }
+  const loops = [];
+  while (next.size) {
+    const [k0] = next.keys(), loop = []; let p = k0.split(',').map(Number), dir = [0, 0];
+    for (;;) {
+      const k = p + '', opts = next.get(k); if (!opts) break;
+      // Where two blocks touch at a corner, turn right: stay on the same block.
+      let i = opts.findIndex(q => q[0] - p[0] === -dir[1] && q[1] - p[1] === dir[0]); if (i < 0) i = 0;
+      const [q] = opts.splice(i, 1); if (!opts.length) next.delete(k);
+      const d = [q[0] - p[0], q[1] - p[1]]; if (d + '' !== dir + '') loop.push(p);
+      dir = d; p = q;
+    }
+    const [a, b, c] = [loop[0], loop[1], loop.at(-1)]; // the start may lie in the middle of a straight side
+    if ((a[0] === b[0] && a[0] === c[0]) || (a[1] === b[1] && a[1] === c[1])) loop.shift();
+    loops.push(loop);
+  }
+  return Object.assign(loops, { trace(ctx) {
+    ctx.beginPath();
+    for (const l of loops) {
+      const n = l.length, mid = [(l[0][0] + l[n - 1][0]) / 2, (l[0][1] + l[n - 1][1]) / 2];
+      ctx.moveTo(...mid); l.forEach((p, i) => ctx.arcTo(...p, ...l[(i + 1) % n], r)); ctx.closePath();
+    }
+  } });
+}
+
+function flower(ctx, x, y, r, c1, c2) {
+  for (const [n, k, c] of [[9, 1, c1], [7, .68, c2], [5, .36, c1]]) { ctx.fillStyle = c; for (let i = 0; i < n; i++) { const a = i / n * TAU + k; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * k * .62, y + Math.sin(a) * r * k * .62, r * .36, 0, TAU); ctx.fill(); } }
+}
+const BLOOMS = [['#F59A1B', '#FFC53D'], ['#E2572B', '#FF8A4C'], ['#F2B705', '#FFE07A'], ['#E8468A', '#FF9CC2']];
+const leaf = (ctx, x, y, a, l, c) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(l * .5, -l * .34, l, 0); ctx.quadraticCurveTo(l * .5, l * .34, 0, 0); ctx.fill(); ctx.restore(); };
+
+// Old brick, cracked through: the top of one cell.
+function brickTop(x, y, q) {
+  const c = document.createElement('canvas'); c.width = c.height = q; const g = c.getContext('2d'); g.scale(q, q); g.translate(-x, -y);
+  g.save(); g.beginPath(); g.rect(x + .02, y + .02, .96, .96); g.clip();
+  g.fillStyle = '#8F4A2E'; g.fillRect(x, y, 1, 1);
+  for (let r = 0; r < 4; r++) for (let k = -1; k < 3; k++) { const bx = x + k * .5 + (r % 2) * .25, by = y + r * .25; g.fillStyle = ['#D9825A', '#C96F48', '#E3936B', '#BF6540'][Math.floor(hash(x * 9 + k, y * 9 + r, 90) * 4)]; g.beginPath(); g.roundRect(bx + .02, by + .02, .46, .21, .04); g.fill(); g.fillStyle = 'rgba(255,235,210,.35)'; g.fillRect(bx + .05, by + .035, .38, .025); }
+  for (let k = 0; k < 3; k++) {
+    let a = hash(x, y, 95 + k) * TAU, cx = x + .5, cy = y + .5; const pts = [[cx, cy]];
+    for (let j = 0; j < 5; j++) { a += (hash(x + k, y + j, 97) - .5) * 1.7; cx += Math.cos(a) * .15; cy += Math.sin(a) * .15; pts.push([cx, cy]); }
+    for (const [c2, lw, o] of [['rgba(255,226,190,.6)', .05, .025], ['#3A1709', .06, 0]]) { g.strokeStyle = c2; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([a1, b1], j) => { g.lineWidth = lw; g.lineTo(a1 + o, b1 + o); }); g.stroke(); }
+  }
+  g.fillStyle = '#3A1709'; g.beginPath(); g.moveTo(x + .4, y + .42); g.lineTo(x + .6, y + .4); g.lineTo(x + .64, y + .56); g.lineTo(x + .48, y + .64); g.fill();
+  g.restore();
+  return c;
+}
+
+/** Paints floor and walls at q pixels per cell. Returns the layers and the spots for flower pots on wide walls. */
+export function paintBoard(w, q) {
+  const at = (x, y) => w.t[y]?.[x];
+  const layer = (f, m = 0) => { const c = document.createElement('canvas'); c.width = (w.w + m * 2) * q; c.height = (w.h + m * 2) * q; const g = c.getContext('2d'); g.scale(q, q); g.translate(m, m); f(g); return { c, m }; };
+  const wall = outline((x, y) => at(x, y) === '#', w.w, w.h, .2), bricks = {};
+  const inside = (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h;
+
+  const floor = layer(g => {
+    g.fillStyle = '#2C6A4A'; g.fillRect(-LAWN, -LAWN, w.w + LAWN * 2, w.h + LAWN * 2); // lawn around the courtyard
+    for (let y = -LAWN; y < w.h + LAWN; y++) for (let x = -LAWN; x < w.w + LAWN; x++) if (!inside(x, y)) {
+      for (let k = 0; k < 7; k++) leaf(g, x + hash(x, y, k), y + hash(x, y, k + 9), hash(x, y, k + 20) * TAU, .22 + hash(x, y, k + 30) * .3, ['#37805A', '#245A3F', '#458F63'][k % 3]);
+      if (hash(x, y, 50) < .22) flower(g, x + .5, y + .5, .2 + hash(x, y, 51) * .12, ...BLOOMS[Math.floor(hash(x, y, 52) * 4)]);
+    }
+    // A clipped hedge with coral flowers runs around the courtyard.
+    const ring = []; for (let k = -1; k <= w.w; k += .3) ring.push([k, -.75], [k, w.h + .8]); for (let k = -1; k <= w.h; k += .3) ring.push([-.75, k], [w.w + .75, k]);
+    for (const [r, c, o] of [[.52, 'rgba(8,40,26,.45)', .14], [.46, '#1F5E3C', 0], [.36, '#2F7F4C', -.07], [.2, '#4FA564', -.14]]) { g.fillStyle = c; ring.forEach(([x, y], i) => { const n = hash(i, 7) - .5; g.beginPath(); g.arc(x + o + n * .12, y + o + n * .1, r * (.9 + hash(i, 8) * .25), 0, TAU); g.fill(); }); }
+    ring.forEach(([x, y], i) => { if (hash(i, 9) < .3) flower(g, x + hash(i, 10) * .5 - .25, y + hash(i, 11) * .5 - .25, .13, '#FF6F4E', '#FFA98A'); });
+    g.fillStyle = '#EED9B2'; g.fillRect(.2, .2, w.w - .4, w.h - .4);
+    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
+      const c = at(x, y); if (c === '#') continue;
+      const t = hash(x, y); // hand-cut sandstone: every slab a little different
+      g.fillStyle = `rgba(${t < .5 ? '255,246,222' : '201,150,92'},${.05 + Math.abs(t - .5) * .34})`; g.fillRect(x, y, 1, 1);
+      for (let k = 0; k < 9; k++) { g.fillStyle = k % 2 ? 'rgba(150,100,55,.16)' : 'rgba(255,255,255,.3)'; g.fillRect(x + hash(x, y, k + 60), y + hash(x, y, k + 70), .03, .03); }
+      g.strokeStyle = 'rgba(160,112,64,.38)'; g.lineWidth = .025; g.strokeRect(x, y, 1, 1);
+      g.strokeStyle = 'rgba(255,250,235,.55)'; g.lineWidth = .02; g.beginPath(); g.moveTo(x + .03, y + .97); g.lineTo(x + .03, y + .03); g.lineTo(x + .97, y + .03); g.stroke();
+      if (c === '.' && (x + y * 2) % 5 === 0) { // painted inlay
+        g.save(); g.translate(x + .5, y + .5); g.globalAlpha = .34;
+        for (let k = 0; k < 8; k++) leaf(g, 0, 0, k / 8 * TAU, .36, k % 2 ? '#C9603C' : '#2F8F88');
+        g.fillStyle = '#EED9B2'; g.beginPath(); g.arc(0, 0, .07, 0, TAU); g.fill(); g.restore();
+      }
+      if (c === 'o') { const s = g.createRadialGradient(x + .5, y + .5, .36, x + .5, y + .5, .52); s.addColorStop(0, '#A9743F'); s.addColorStop(.5, '#C99B62'); s.addColorStop(1, 'rgba(201,155,98,0)'); g.fillStyle = s; g.fillRect(x, y, 1, 1); }
+    }
+    // Shadow the walls throw to the lower right, then a soft dark seam where wall meets floor. shadowOffset is in pixels.
+    g.save(); g.beginPath(); g.rect(.2, .2, w.w - .4, w.h - .4); g.clip();
+    for (const [o, b, a] of [[.2, .1, .34], [.02, .16, .42]]) { g.shadowColor = `rgba(82,42,14,${a})`; g.shadowBlur = b * q; g.shadowOffsetX = o * q; g.shadowOffsetY = o * 1.15 * q; g.fillStyle = '#1B6B68'; wall.trace(g); g.fill(); }
+    g.restore();
+  }, LAWN);
+  const side = a => layer(g => { g.fillStyle = a; wall.trace(g); g.fill(); });
+  const pots = [];
+  const top = layer(g => {
+    g.save(); wall.trace(g); g.clip();
+    g.fillStyle = '#2FA097'; g.fillRect(0, 0, w.w, w.h);
+    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? 'rgba(255,255,255,.05)' : 'rgba(5,50,55,.06)'; g.beginPath(); g.ellipse(x + hash(x, y, k), y + hash(x, y, k + 5), .3, .12, hash(x, y, k + 8) * 3, 0, TAU); g.fill(); }
+    wall.trace(g); g.strokeStyle = '#157A74'; g.lineWidth = .36; g.stroke(); // painted border: dark band, cream line, bright lip
+    wall.trace(g); g.strokeStyle = '#F6E7C4'; g.lineWidth = .2; g.stroke();
+    wall.trace(g); g.strokeStyle = '#1E8A83'; g.lineWidth = .13; g.stroke();
+    g.restore();
+    wall.trace(g); g.strokeStyle = 'rgba(190,255,240,.55)'; g.lineWidth = .03; g.stroke();
+    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
+      const c = at(x, y);
+      if (c === 'X') bricks[x + ',' + y] = brickTop(x, y, q);
+      if (c === '#') {
+        let all = true; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) all &&= at(x + a, y + b) === '#';
+        if (all) pots.push([x + .5, y + .5, Math.floor(hash(x, y, 80) * 4)]);
+        else if ((x + y) % 2 === 0) { g.fillStyle = 'rgba(246,231,196,.75)'; for (let k = 0; k < 4; k++) { const a = k / 4 * TAU; g.beginPath(); g.arc(x + .5 + Math.cos(a) * .1, y + .5 + Math.sin(a) * .1, .055, 0, TAU); g.fill(); } g.fillStyle = '#F2A33A'; g.beginPath(); g.arc(x + .5, y + .5, .05, 0, TAU); g.fill(); }
+      }
+    }
+  });
+  return { floor, low: side('#0D3F42'), high: side('#166460'), top, pots, bricks };
+}
+
+// ---------- moving parts; ctx is in cells ----------
+export function belt(ctx, w, x, y, c, t) {
+  const [dx, dy] = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], 'v': [0, 1] }[c], same = (a, b) => w.t[y + b]?.[x + a] === c;
+  ctx.save(); ctx.translate(x + .5, y + .5); ctx.rotate(Math.atan2(dy, dx)); // from here on the belt runs to the right
+  ctx.beginPath(); ctx.rect(-.505, -.505, 1.01, 1.01); ctx.clip();
+  ctx.fillStyle = '#3A3D49'; ctx.fillRect(-.51, -.51, 1.02, 1.02);
+  const o = t * .9 % .25;
+  for (let k = -3; k < 3; k++) { ctx.fillStyle = '#4A4E5D'; ctx.fillRect(k * .25 + o, -.5, .11, 1); ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(k * .25 + o, -.5, .02, 1); }
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const k of [-1, 0, 1]) { const a = k + t * .9 % 1; for (const [col, lw, s] of [['rgba(0,0,0,.35)', .13, .03], ['#FFC53D', .1, 0]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(a - .12, -.2 + s); ctx.lineTo(a + .08, s); ctx.lineTo(a - .12, .2 + s); ctx.stroke(); } }
+  for (const s of [-1, 1]) if (!same(-dy * s, dx * s)) { // steel rail with bolts along the open side
+    ctx.fillStyle = '#7F8CA0'; ctx.fillRect(-.51, s > 0 ? .4 : -.5, 1.02, .1); ctx.fillStyle = '#D7DEE8'; ctx.fillRect(-.51, s > 0 ? .4 : -.5, 1.02, .03);
+    ctx.fillStyle = '#4C5667'; for (const b of [-.3, .2]) { ctx.beginPath(); ctx.arc(b, s * .45, .025, 0, TAU); ctx.fill(); }
+  }
+  for (const s of [-1, 1]) if (!same(dx * s, dy * s)) { // turning roller at each end
+    const g = ctx.createLinearGradient(s * .5, 0, s * .34, 0); g.addColorStop(0, '#59657A'); g.addColorStop(.45, '#E6ECF4'); g.addColorStop(1, '#6C788D'); ctx.fillStyle = g; ctx.fillRect(s > 0 ? .36 : -.5, -.5, .14, 1);
+    ctx.fillStyle = 'rgba(40,48,62,.6)'; for (let k = 0; k < 5; k++) ctx.fillRect(s > 0 ? .36 : -.5, -.5 + (k * .2 + t * .5) % 1, .14, .025);
+  }
+  ctx.restore();
+}
+export function hole(ctx, x, y, r, sx, sy) { // sx, sy: which way the depth leans
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.clip();
+  ['#8A5930', '#6A4122', '#452814', '#26140A', '#0C0604'].forEach((c, k) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x - sx * k * .28 + .02 * k, y - sy * k * .28 + .025 * k, r * (1.02 - k * .05), 0, TAU); ctx.fill(); });
+  ctx.restore();
+  ctx.lineWidth = .035; ctx.strokeStyle = 'rgba(255,240,205,.9)'; ctx.beginPath(); ctx.arc(x, y, r + .01, .35, 2.2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(90,50,20,.55)'; ctx.beginPath(); ctx.arc(x, y, r + .01, 3.4, 5.6); ctx.stroke();
+}
+export function rangoli(ctx, x, y, t) {
+  ctx.save(); ctx.translate(x, y);
+  const p = t * .7 % 1; ctx.strokeStyle = `rgba(226,87,43,${.6 * (1 - p)})`; ctx.lineWidth = .05; ctx.beginPath(); ctx.arc(0, 0, .5 + p * .45, 0, TAU); ctx.stroke();
+  for (const [n, l, c, c2, s] of [[12, .8, '#E2572B', '#F59A1B', .25], [12, .62, '#E8468A', '#FFC53D', -.35], [8, .47, '#2F8F88', '#F6E7C4', .5]]) for (let i = 0; i < n; i++) leaf(ctx, 0, 0, i / n * TAU + t * s, l, i % 2 ? c : c2);
+  const g = ctx.createRadialGradient(-.08, -.1, .02, 0, 0, .34); g.addColorStop(0, '#FFF0B8'); g.addColorStop(.6, '#E3A92F'); g.addColorStop(1, '#8F5F10'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, .37, 0, TAU); ctx.fill(); // brass cup
+  // Lit from inside, so nobody takes it for a hole.
+  const l = ctx.createRadialGradient(.05, .1, 0, .03, .05, .33); l.addColorStop(0, '#FFF6C9'); l.addColorStop(.35 + .08 * Math.sin(t * 3), '#FFC443'); l.addColorStop(.75, '#A85E0C'); l.addColorStop(1, '#4E2606'); ctx.fillStyle = l; ctx.beginPath(); ctx.arc(0, 0, .29, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+/** Light rising from the goal, so you can find it from afar. */
+export function beam(ctx, x, y, t) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const [w, a] of [[.46, .22], [.24, .3], [.08, .5]]) { const g = ctx.createLinearGradient(0, y, 0, y - 3.4); g.addColorStop(0, `rgba(255,190,70,${a * (.85 + .15 * Math.sin(t * 4))})`); g.addColorStop(1, 'rgba(255,150,60,0)'); ctx.fillStyle = g; ctx.fillRect(x - w, y - 3.4, w * 2, 3.4); }
+  for (let i = 0; i < 9; i++) { const k = (t * .35 + i / 9) % 1; ctx.fillStyle = `rgba(255,240,190,${(1 - k) * .9})`; ctx.beginPath(); ctx.arc(x + Math.sin(i * 5 + t) * .36, y - k * 3, .035, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+
+// ---------- explosion ----------
+// Colours of a puff from birth to end: [shade, body, light]. Fire cools down into smoke.
+const HEAT = [['#FF9A1F', '#FFD640', '#FFFDEB'], ['#E2451C', '#FF9322', '#FFE36A'], ['#8E3322', '#D85A22', '#FFA63A'], ['#6B5148', '#84695D', '#957A6B'], ['#A08C7C', '#B09D8C', '#BBAA99'], ['#CDB794', '#D6C19F', '#DDCAA9']].map(r => r.map(rgb));
+/** Draws all puffs in three passes (shade, body, light), so they melt into one round cloud. b.u is 0..1 of its life. */
+export function cloud(ctx, puffs) {
+  // Smoke thins out as it ages, back to the colour of the floor.
+  for (let pass = 0; pass < 3; pass++) for (const b of puffs) {
+    const h = Math.min(.999, (b.from || 0) + b.u * b.cool) * (HEAT.length - 1), i = Math.floor(h), k = h - i, c = HEAT[i][pass].map((v, j) => Math.round(v + (HEAT[i + 1][pass][j] - v) * k));
+    const grow = 1 - (1 - Math.min(1, b.u / .22)) ** 3, r = b.size * grow * (b.u < .5 ? 1 : 1 - ((b.u - .5) / .5) ** 1.6), o = [0, .14, .3][pass];
+    if (r <= .01) continue;
+    ctx.fillStyle = `rgba(${c},${Math.min(1, (1 - b.u) * 2.4) * (b.from ? .7 : 1)})`; ctx.beginPath(); ctx.arc(b.x - r * o * .8, b.y - b.z - r * o, r * [1, .8, .45][pass], 0, TAU); ctx.fill();
+  }
+}
+/** The first instant: a white, jagged star. k: 0..1. */
+export function flash(ctx, x, y, r, k) {
+  ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 1 - k * k;
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2); g.addColorStop(0, 'rgba(255,240,190,.9)'); g.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 2, 0, TAU); ctx.fill();
+  for (const [q, c] of [[1, '#FFB52E'], [.8, '#FFF0A8'], [.58, '#FFFFFF']]) { ctx.fillStyle = c; ctx.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, l = r * q * (.75 + k * .5) * (i % 2 ? .52 : .85 + hash(i, 3) * .5); ctx.lineTo(Math.cos(a) * l, Math.sin(a) * l); } ctx.fill(); }
+  ctx.restore();
+}
+/** A tumbling lump of brick or wood with its own shadow. */
+export function chunk(ctx, b) {
+  const s = b.size, a = b.spin + b.turn * b.age, end = Math.min(1, (1 - b.u) * 5);
+  ctx.fillStyle = `rgba(60,28,8,${.32 * end / (1 + b.z)})`; ctx.beginPath(); ctx.ellipse(b.x + .05 + b.z * .25, b.y + .07 + b.z * .25, s * .62, s * .42, 0, 0, TAU); ctx.fill();
+  const shape = (o, c) => { ctx.fillStyle = c; ctx.beginPath(); for (let i = 0; i < 5; i++) { const t = a + i / 5 * TAU, r = s * (.42 + hash(i, b.seed) * .24) * end; ctx.lineTo(b.x + Math.cos(t) * r * b.long, b.y - b.z + o + Math.sin(t) * r); } ctx.closePath(); ctx.fill(); };
+  shape(s * .22, b.tone[0]); shape(0, b.tone[1]); ctx.save(); ctx.globalAlpha = .55; shape(-s * .05, b.tone[2]); ctx.restore();
+}
+/** What stays on the floor: soot, a cracked slab and embers that die down. age in seconds. */
+export function scorch(ctx, x, y, age) {
+  const k = Math.min(1, age * 6), g = ctx.createRadialGradient(x, y, .1, x, y, 1.35 * k + .01); g.addColorStop(0, 'rgba(38,20,10,.8)'); g.addColorStop(.45, 'rgba(56,30,14,.5)'); g.addColorStop(1, 'rgba(70,40,18,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 1.35, 0, TAU); ctx.fill();
+  ctx.lineCap = 'round'; const hot = Math.max(0, 1 - age / 4);
+  for (let i = 0; i < 9; i++) {
+    let a = i / 9 * TAU + hash(i, 21) * .5, px = x + Math.cos(a) * .12, py = y + Math.sin(a) * .12; ctx.beginPath(); ctx.moveTo(px, py);
+    for (let j = 0; j < 3; j++) { a += (hash(i, j, 22) - .5) * 1.1; px += Math.cos(a) * (.1 + hash(i, j, 23) * .1); py += Math.sin(a) * (.1 + hash(i, j, 23) * .1); ctx.lineTo(px, py); }
+    ctx.strokeStyle = 'rgba(28,13,6,.5)'; ctx.lineWidth = .028; ctx.stroke(); if (hot) { ctx.strokeStyle = `rgba(255,${Math.round(90 + 90 * hot)},30,${hot * (.7 + .3 * Math.sin(age * 9 + i))})`; ctx.lineWidth = .022; ctx.stroke(); }
+  }
+}
+/** up: 0 folded and grey, 1 raised and flying. */
+export function flag(ctx, x, y, t, up) {
+  ctx.strokeStyle = up > .5 ? `rgba(255,122,60,${.75 + .2 * Math.sin(t * 3)})` : 'rgba(255,255,255,.75)'; ctx.lineWidth = .05; ctx.beginPath(); ctx.ellipse(x, y + .2, .72, .6, 0, 0, TAU); ctx.stroke();
+  ctx.fillStyle = 'rgba(82,42,14,.28)'; ctx.beginPath(); ctx.ellipse(x + .22, y + .34, .4, .1, .25, 0, TAU); ctx.fill();
+  const g = ctx.createRadialGradient(x - .06, y + .2, .02, x, y + .26, .24); g.addColorStop(0, '#F6E7C4'); g.addColorStop(1, '#B98B52'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y + .26, .22, .13, 0, 0, TAU); ctx.fill();
+  const top = y - 1.02, p = ctx.createLinearGradient(x - .035, 0, x + .04, 0); p.addColorStop(0, '#FFF3D0'); p.addColorStop(.5, '#D9A441'); p.addColorStop(1, '#8F5F10'); ctx.fillStyle = p; ctx.fillRect(x - .035, top, .07, 1.28);
+  ctx.beginPath(); ctx.arc(x, top, .075, 0, TAU); ctx.fill();
+  const f = top + .1 + (1 - up) * .55, len = .3 + .5 * up, hgt = .44, wave = k => Math.sin(t * 6 - k * 5) * .07 * k * up;
+  const edge = (from, to, off) => { for (let i = 0; i <= 8; i++) { const k = from + (to - from) * i / 8; ctx.lineTo(x + .03 + k * len, f + off(k) + wave(k)); } };
+  ctx.beginPath(); edge(0, 1, k => k * hgt * .28); ctx.lineTo(x + .03 + len * .74, f + hgt / 2 + wave(.74)); edge(1, 0, k => hgt - k * hgt * .28); ctx.closePath();
+  ctx.fillStyle = up > .5 ? '#E8452F' : '#B9AD98'; ctx.fill();
+  ctx.save(); ctx.clip(); ctx.fillStyle = up > .5 ? '#FFC53D' : '#D6CBB6'; ctx.beginPath(); ctx.arc(x + .03 + len * .33, f + hgt / 2 + wave(.33), .095, 0, TAU); ctx.fill();
+  for (let i = 0; i < 6; i++) { const k = i / 6; ctx.fillStyle = `rgba(${Math.sin(t * 6 - k * 5) > 0 ? '255,255,255' : '60,10,0'},${.16 * up})`; ctx.fillRect(x + .03 + k * len, f - .2, len / 6 + .01, 1); }
+  ctx.restore();
+}
+export function star(ctx, x, y, t) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(82,42,14,.25)'; ctx.beginPath(); ctx.ellipse(.1, .24, .24, .1, 0, 0, TAU); ctx.fill();
+  const g = ctx.createRadialGradient(0, 0, .1, 0, 0, .75); g.addColorStop(0, 'rgba(255,214,90,.85)'); g.addColorStop(1, 'rgba(255,214,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, .75, 0, TAU); ctx.fill();
+  ctx.save(); ctx.rotate(t * .6); ctx.fillStyle = 'rgba(255,240,180,.55)'; for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.moveTo(-.04, 0); ctx.lineTo(0, -.7); ctx.lineTo(.04, 0); ctx.fill(); } ctx.restore();
+  ctx.translate(0, Math.sin(t * 3) * .05 - .05); ctx.scale(Math.cos(t * 1.6) * .25 + .85, 1);
+  const pts = r => { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - TAU / 4, q = i % 2 ? r * .52 : r; ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q); } ctx.closePath(); };
+  ctx.lineJoin = 'round'; pts(.34); ctx.strokeStyle = '#A8660A'; ctx.lineWidth = .1; ctx.stroke(); ctx.fillStyle = '#FFC53D'; ctx.fill(); pts(.2); ctx.fillStyle = '#FFF0B0'; ctx.fill(); ctx.restore();
+}
+/** Lid of the TNT crate; the caller stacks the sides below it. lit: 0..1 how far the fuse has burnt. */
+export function crate(ctx, x, y, t, lit) {
+  const hot = lit > 0 && Math.sin(lit * lit * 60) > 0;
+  ctx.save(); ctx.translate(x + .5, y + .5); if (lit) ctx.scale(1 + Math.sin(t * 30) * .03 * lit, 1 + Math.cos(t * 27) * .03 * lit);
+  ctx.fillStyle = hot ? '#FFF3D0' : '#C98A4B'; ctx.beginPath(); ctx.roundRect(-.45, -.45, .9, .9, .08); ctx.fill();
+  if (!hot) { ctx.strokeStyle = 'rgba(96,52,18,.55)'; ctx.lineWidth = .025; for (const k of [-.22, 0, .22]) { ctx.beginPath(); ctx.moveTo(-.44, k); ctx.lineTo(.44, k); ctx.stroke(); } }
+  ctx.strokeStyle = '#7A4620'; ctx.lineWidth = .09; ctx.strokeRect(-.4, -.4, .8, .8);
+  ctx.fillStyle = '#4A2A12'; for (const a of [-1, 1]) for (const b of [-1, 1]) { ctx.beginPath(); ctx.arc(a * .4, b * .4, .035, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#D8342A'; ctx.beginPath(); ctx.roundRect(-.36, -.17, .72, .34, .05); ctx.fill();
+  ctx.fillStyle = '#FFF3D0'; ctx.font = '900 .29px "Arial Black", Roboto, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TNT', 0, .015);
+  const end = [.12 + .2 * (1 - lit), -.5 - .16 * (1 - lit)]; ctx.strokeStyle = '#3A2A1C'; ctx.lineWidth = .05; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(.08, -.36); ctx.quadraticCurveTo(.1, -.56, ...end); ctx.stroke();
+  ctx.restore();
+  return [x + .5 + end[0], y + .5 + end[1]];
+}
+export function pot(ctx, x, y, k, t) {
+  const g = ctx.createRadialGradient(x - .1, y - .1, .05, x, y, .4); g.addColorStop(0, '#E08A5C'); g.addColorStop(1, '#A34E2A'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, .4, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#4A2A18'; ctx.beginPath(); ctx.arc(x, y, .32, 0, TAU); ctx.fill();
+  const s = Math.sin(t * 1.3 + x * 1.7 + y) * .05;
+  for (let i = 0; i < 8; i++) leaf(ctx, x, y, i / 8 * TAU + s * 2, .5, i % 2 ? '#3E9A5C' : '#2C7D49');
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + k; flower(ctx, x + Math.cos(a) * .2 + s, y + Math.sin(a) * .2 + s * .6, .19, ...BLOOMS[(k + (i === 2 ? 1 : 0)) % 4]); }
+}
+export function butterfly(ctx, k, t, w, h) {
+  const x = w * (.5 + .46 * Math.sin(t * .11 + k * 2.1)) + Math.sin(t * 1.3 + k) * .5, y = h * (.5 + .46 * Math.sin(t * .17 + k * 4.2)) + Math.cos(t * 1.7 + k) * .4, flap = .35 + .65 * Math.abs(Math.sin(t * 9 + k));
+  const a = Math.sin(t * .7 + k) * 1.2;
+  for (const [ox, oy, sh] of [[.35, .5, 1], [0, 0, 0]]) { ctx.save(); ctx.translate(x + ox, y + oy); ctx.rotate(a); for (const s of [-1, 1]) { ctx.fillStyle = sh ? 'rgba(60,30,10,.18)' : ['#FF9A3C', '#7CC8FF', '#FFD84D'][k % 3]; ctx.beginPath(); ctx.ellipse(s * .11 * flap, -.05, .12 * flap, .13, s * .5, 0, TAU); ctx.ellipse(s * .08 * flap, .09, .08 * flap, .09, 0, 0, TAU); ctx.fill(); } if (!sh) { ctx.fillStyle = '#3A2418'; ctx.fillRect(-.015, -.12, .03, .26); } ctx.restore(); }
+}

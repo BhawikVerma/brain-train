@@ -1,35 +1,25 @@
-// Marble physics, no drawing. Positions are in cells (x right, y down); cfg.board says how many cm the screen width stands for.
-export const VIEW = 8;      // cells across the screen
+// Marble physics, no drawing. Positions are in cells (x right, y down); cfg.board is the size of 8 cells in cm.
+export const VIEW = 8;      // cells that cfg.board measures
 export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10;
-export const DEFAULTS = { board: 90, friction: 12, bounce: 45 };
+export const DEFAULTS = { board: 120, friction: 27, bounce: 35 };
 const G = 9.81, BELT = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], 'v': [0, 1] }, BELT_SPEED = .4, BELT_GRIP = 2;
 
 // # wall, X cracked wall, o hole, T TNT, F flag, * shield, S start, G goal, arrows: belts
 export const TEST = [
-  '##############',
-  '#S.....#.....#',
-  '#......#.....#',
-  '#####..#..#..#',
-  '#......#..#..#',
-  '#..o...#..#..#',
-  '#..#####..#..#',
-  '#.........#..#',
-  '#....o....#..#',
-  '###########..#',
-  '#..........F.#',
-  '#......T.....#',
-  '#..##XX#######',
-  '#..##..#######',
-  '#..##..#######',
-  '#^^##.*....o.#',
-  '#^^##........#',
-  '#^^##.....o..#',
-  '#..########..#',
-  '#F.########oo#',
-  '#..########..#',
-  '#..>>>>.o....#',
-  '#....o.>>>>.G#',
-  '##############',
+  '########################',
+  '#S.#.....#.....<<<.F...#',
+  '#..#.....#.....<<<.....#',
+  '#..#.o#..#..#########v.#',
+  '#..#..#..#..#########v.#',
+  '#.....#.o#..X.....###vo#',
+  '#.....#..#..X..*..###v.#',
+  '#######..#.T###...###.v#',
+  '#........#..###...###ov#',
+  '#........#..###...###.v#',
+  '#..#######..###..o###.v#',
+  '#.........F.###o...o...#',
+  '#...........###....o..G#',
+  '########################',
 ];
 
 // Which way is down, seen from the phone: x right, y toward the bottom edge, z into the screen (from deviceorientation, degrees).
@@ -106,7 +96,8 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
 }
 function explode(w, f, on) {
   w.t[f.y][f.x] = '.';
-  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === 'X' && Math.hypot(x - f.x, y - f.y) <= BLAST) row[x] = '.'; }));
-  on('boom', f);
+  const broke = [];
+  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === 'X' && Math.hypot(x - f.x, y - f.y) <= BLAST) { row[x] = '.'; broke.push([x, y]); } }));
+  on('boom', { ...f, broke });
   if (!w.shield && !w.falling && Math.hypot(w.x - f.x - .5, w.y - f.y - .5) < BLAST) { w.falling = .01; w.hole = null; on('fall'); }
 }

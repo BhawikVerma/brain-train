@@ -172,11 +172,15 @@ function bot(points, flag, cfg = M.DEFAULTS) {
   }
   return { w, log };
 }
-const toFlag = [[6, 1], [6, 4], [4, 4], [2, 4], [1, 5], [1, 7], [4, 7], [8, 7], [8, 2], [9, 1], [12, 1], [12, 9], [11, 10]];
-const long = bot([...toFlag, [8, 10], [5, 10], [1, 11], [1, 14], [1, 19], [1, 21], [5, 21], [6, 22], [12, 22]]);
+const toFlag = [[1, 6], [4, 6], [4, 4], [4, 2], [5, 1], [7, 1], [7, 4], [7, 8], [2, 8], [1, 9], [1, 12], [9, 12], [10, 11]];
+const long = bot([...toFlag, [10, 8], [10, 5], [11, 1], [14, 1], [19, 1], [21, 1], [21, 5], [22, 6], [22, 12]]);
 assert.ok(long.w.done && !long.log.includes('fall') && !long.log.includes('shield'), 'long route: ' + long.log.filter(e => e !== 'hit'));
-const short = bot([[8, 10.4], [7, 11, 'fuse'], [12, 10, 'boom'], [7, 10], [6, 11], [6, 13], [6, 15], [9, 16], [12, 16], [12, 18], [12, 20], [12, 22]], [11, 10]);
+const short = bot([[10.4, 8], [11, 7, 'fuse'], [10, 12, 'boom'], [10, 7], [11, 6], [13, 6], [15, 6], [16, 9], [16, 12], [18, 12], [20, 12], [22, 12]], [10, 11]);
 assert.ok(short.w.done && short.log.includes('shield') && !short.log.includes('fall'), 'TNT route: ' + short.log.filter(e => e !== 'hit'));
-assert.deepEqual(M.world(M.TEST, [1, 19]).flag, [1, 19]); // resumes at a saved flag
-{ const w = M.world(M.TEST, [11, 10]); w.x = 3.5; w.y = 5.5; const log = []; for (let i = 0; i < 200; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); assert.deepEqual(log, ['fall', 'respawn']); assert.equal(w.x, 11.5); }
+assert.deepEqual(M.world(M.TEST, [19, 1]).flag, [19, 1]); // resumes at a saved flag
+{ const w = M.world(M.TEST, [10, 11]); w.x = 5.5; w.y = 3.5; const log = []; for (let i = 0; i < 200; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); assert.deepEqual(log, ['fall', 'respawn']); assert.equal(w.y, 11.5); }
+// Wall outlines: closed loops, one per block plus one per courtyard, for any map.
+const { outline } = await import('../docs/js/games/marble-art.js');
+const boxes = (m) => outline((x, y) => m[y]?.[x] === '#', m[0].length, m.length, .2).map(l => l.length);
+assert.deepEqual(boxes(['##', '##']), [4]); assert.deepEqual(boxes(['###', '#.#', '###']).sort(), [4, 4]); assert.deepEqual(boxes(['#.', '.#']), [4, 4]); assert.deepEqual(boxes(['##', '#.']), [6]);
 console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w.time.toFixed(0)} s from the flag`);

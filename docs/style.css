@@ -333,13 +333,31 @@ p { margin: 8px 0 0; }
 /* marble maze */
 .marble-card { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 20px; }
 .marble-card > span:last-child { display: flex; flex-direction: column; }
-.mb-wrap { flex: 1; position: relative; min-height: 300px; margin-top: 12px; border-radius: 18px; overflow: hidden; }
-.mb { position: absolute; inset: 0; width: 100%; height: 100%; }
-.mb-cover { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 20px; border-radius: 20px; background: rgba(21,19,59,.94); }
-.mb-cover .btn { margin-top: 16px; }
-.mb-read { text-align: center; padding: 8px 0; min-height: 36px; }
-.mb-panel { display: grid; gap: 10px; padding: 14px 16px; margin-bottom: 8px; border-radius: 16px; background: var(--surface); }
-.mb-panel label { display: grid; gap: 2px; }
-.mb-panel label > span:first-child { display: flex; justify-content: space-between; }
-.mb-panel input { width: 100%; accent-color: var(--accent); }
+.mz { position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; z-index: 30; overflow: hidden; background: #245A3F; color: #4A2412; user-select: none; -webkit-user-select: none; touch-action: none; }
+.mz.turn { width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
+.mz-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mz-pause, .mz-time { position: absolute; top: max(12px, env(safe-area-inset-top)); opacity: 0; pointer-events: none; transition: opacity .3s; background: #FFF6E0; box-shadow: 0 3px 0 #C99B62, 0 8px 18px rgba(50,20,0,.35); }
+.mz.live .mz-pause, .mz.live .mz-time { opacity: 1; pointer-events: auto; }
+.mz-pause { left: max(16px, env(safe-area-inset-left)); width: 46px; height: 46px; border-radius: 50%; display: flex; gap: 5px; align-items: center; justify-content: center; }
+.mz-pause i { width: 5px; height: 16px; border-radius: 3px; background: #C24A24; }
+.mz-time { right: max(16px, env(safe-area-inset-right)); padding: 8px 16px; border-radius: 99px; font-weight: 800; font-size: 17px; }
+.mz-toast { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); padding: 9px 20px; border-radius: 99px; background: #C24A24; color: #FFF6E0; font-weight: 800; opacity: 0; pointer-events: none; white-space: nowrap; }
+.mz-toast.on { animation: mz-toast 2.2s both; }
+@keyframes mz-toast { 0% { opacity: 0; translate: 0 -30px; } 12%, 80% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -10px; } }
+.mz-card { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(620px, calc(100% - 48px)); max-height: calc(100% - 24px); overflow-y: auto; padding: 20px 26px 22px; border-radius: 26px; text-align: center; background: #FFF6E0; box-shadow: 0 0 0 4px #1E8A83 inset, 0 0 0 7px #F6E7C4 inset, 0 6px 0 #C99B62, 0 24px 60px rgba(40,16,0,.5); animation: mz-in .45s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes mz-in { from { opacity: 0; scale: .9; } }
+.mz-card h1 { font-size: 30px; color: #C24A24; }
+.mz-card p { margin: 6px 0 0; color: #7A4B2C; }
+.mz-pick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 14px 0; }
+.mz-pick button { padding: 8px 2px 6px; border-radius: 16px; font-size: 13px; font-weight: 700; color: #7A4B2C; display: grid; justify-items: center; gap: 4px; }
+.mz-pick canvas { width: 54px; height: 54px; border-radius: 50%; box-shadow: 4px 6px 8px rgba(90,45,15,.4); }
+.mz-pick button[aria-pressed="true"] { background: #FFDF9A; box-shadow: 0 0 0 2px #E3A92F inset; color: #4A2412; }
+.mz-tune { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin: 18px 0; text-align: left; }
+.mz-tune label { display: grid; gap: 2px; } .mz-tune span { display: flex; justify-content: space-between; }
+.mz-tune input { width: 100%; accent-color: #1E8A83; } .mz-tune small { color: #7A4B2C; font-size: 13px; }
+.mz-btns { display: flex; gap: 10px; justify-content: center; }
+.mz-btns button { padding: 12px 20px; border-radius: 14px; font-weight: 800; background: #F3DFB6; color: #4A2412; box-shadow: 0 3px 0 #D3B17A; }
+.mz-btns .main { flex: 0 1 220px; background: #C24A24; color: #FFF6E0; box-shadow: 0 3px 0 #842B10; }
+.mz-btns button:active { translate: 0 2px; }
+.mz :focus-visible { outline-color: #1E8A83; }
 [hidden] { display: none !important; }
