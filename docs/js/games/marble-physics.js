@@ -1,9 +1,10 @@
 // Marble physics, no drawing. Positions are in cells (x right, y down); cfg.board is the size of 8 cells in cm.
 export const VIEW = 8;      // cells that cfg.board measures
 export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1, GATE = 5, OPEN = 2.7, CRACK = .55, FREEZE = 4.5, ICE = .55;
-export const GHOST = { speed: 1.4, sees: 5, chase: 9, rest: 6 }; // tiles per second, tiles, seconds, seconds // a gate's round in seconds, and how much of it is open
+export const GHOST = { speed: 1.4, sees: 5, chase: 9, rest: 6 }; // tiles per second, tiles, seconds, seconds
+export const JET = 4, BURN = 1.2, WARN = .9, RIM = .12; // a fire jet's round, fire and warning in seconds; how far over the edge of lava is still safe
 // Tiles that change the marble for a while: seconds, and how strongly it reacts to tilt.
-export const EFFECTS = { D: { name: 'dizzy', time: 7, pull: -1 }, H: { name: 'heavy', time: 8, pull: .4 }, L: { name: 'light', time: 8, pull: 1.7 } };
+export const EFFECTS = { D: { name: 'dizzy', time: 7, pull: -1 }, H: { name: 'heavy', time: 8, pull: .4 }, L: { name: 'light', time: 8, pull: 1.7 }, C: { name: 'smoke', time: 8, pull: 1 } };
 export const DEFAULTS = { board: 120, friction: 27, bounce: 35 };
 const G = 9.81, BELT = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], 'v': [0, 1] }, BELT_SPEED = .4, BELT_GRIP = 2;
 
@@ -20,8 +21,8 @@ export function slope(d, d0) {
 
 export function world(map, flag, rand = Math.random) {
   const t = map.map(r => [...r]);
-  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], undo: [], thin: [], doors: {}, door: null, ghosts: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
-  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === 't') w.thin.push({ x, y, age: 0 }); if (c === 'Z') w.ghosts.push({ hx: x + .5, hy: y + .5, x: x + .5, y: y + .5, awake: 0, rest: 0 });
+  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], undo: [], thin: [], doors: {}, door: null, ghosts: [], jets: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
+  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === 't') w.thin.push({ x, y, age: 0 }); if (c === 'V') w.jets.push({ x, y, hot: false, soon: false, heat: 0, off: (Math.floor(x / 3) * 7 + Math.floor(y / 3) * 3) % JET }); if (c === 'Z') w.ghosts.push({ hx: x + .5, hy: y + .5, x: x + .5, y: y + .5, awake: 0, rest: 0 });
     if ('123'.includes(c)) t.forEach((r2, b) => r2.forEach((d, a) => { if (d === c && (a !== x || b !== y)) w.doors[[x, y]] = [a, b]; })); if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
   t.forEach((row, y) => row.forEach((c, x) => { // neighbouring gate tiles are one gate
     if (c !== 'M' || row[x - 1] === 'M' || t[y - 1]?.[x] === 'M') return;
@@ -48,7 +49,7 @@ export function respawn(w) {
 // at least 40% of the way is left, and it gains at most 20%.
 function landing(w) {
   const all = w.far[w.start[1]][w.start[0]], least = Math.max(all * .4, w.far[Math.floor(w.y)][Math.floor(w.x)] - all * .2), free = [];
-  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && w.far[y][x] >= least && Math.hypot(x - w.x, y - w.y) > 6 && w.twisters.every(t => Math.hypot(t.hx - x, t.hy - y) > 3) && [-1, 0, 1].every(a => [-1, 0, 1].every(b => w.t[y + a]?.[x + b] !== 'o'))) free.push([x, y]); }));
+  w.t.forEach((row, y) => row.forEach((c, x) => { if (c === '.' && w.far[y][x] >= least && Math.hypot(x - w.x, y - w.y) > 6 && w.twisters.every(t => Math.hypot(t.hx - x, t.hy - y) > 3) && [-1, 0, 1].every(a => [-1, 0, 1].every(b => !'o~V'.includes(w.t[y + a]?.[x + b])))) free.push([x, y]); }));
   return free[Math.floor(w.rand() * free.length)] || w.flag || w.start;
 }
 const solid = c => c === '#' || c === 'B' || c === 'X' || c === 'T' || c === undefined;
@@ -64,6 +65,9 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   for (const g of w.gates) { // never closes on the marble
     const p = (w.time + g.off) % GATE, inside = w.x > g.x - R && w.x < g.x + g.a + R && w.y > g.y - R && w.y < g.y + g.b + R;
     g.shut = p > OPEN && (g.shut || !inside); g.soon = p > OPEN - .8 && p <= OPEN; g.k += ((g.shut ? 0 : 1) - g.k) * Math.min(1, dt * 14);
+  }
+  for (const j of w.jets) { // same moment for both halves of a lane
+    const p = (w.time + j.off) % JET; j.hot = p > JET - BURN; j.soon = !j.hot && p > JET - BURN - WARN; j.heat += ((j.hot ? 1 : 0) - j.heat) * Math.min(1, dt * 16);
   }
   for (const t of w.twisters) { const k = .5 - .5 * Math.cos(w.time * 1.7); t[t.down ? 'y' : 'x'] = t[t.down ? 'hy' : 'hx'] + k; } // sweeps over both halves of the lane
   if (w.lift) { w.lift += dt; if (w.lift > LIFT) { const [x, y] = landing(w); Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, lift: 0 }); on('drop'); } return; }
@@ -116,6 +120,7 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   const thin = c === 't' && w.thin.find(t => t.x === cx && t.y === cy);
   if (thin && !thin.age && !w.shield) { thin.age = dt; on('crack'); }
   if (thin && thin.age > CRACK && !w.shield) { w.falling = dt; w.hole = [w.x, w.y]; on('fall'); }
+  else if (!w.shield && (c === '~' ? [-RIM, RIM].every(a => [-RIM, RIM].every(b => w.t[Math.floor(w.y + a)]?.[Math.floor(w.x + b)] === '~')) : c === 'V' && w.jets.some(j => j.hot && j.x === cx && j.y === cy))) { w.falling = dt; w.hole = c === '~' ? [w.x, w.y] : null; on('fall'); on('burn', c); }
   else if (c === 'o' && off < HOLE && !w.shield) { w.falling = dt; w.hole = [cx + .5, cy + .5]; on('fall'); }
   else if (c === '*') { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.shield = SHIELD; if (w.effect?.name !== 'light') w.effect = null; on('shield'); }
   else if (EFFECTS[c] && !(w.shield && c !== 'L')) { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.effect = { ...EFFECTS[c], left: EFFECTS[c].time }; on(w.effect.name); }

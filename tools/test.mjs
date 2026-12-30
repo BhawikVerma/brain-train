@@ -180,7 +180,7 @@ near(M.slope(M.down(55, 0), M.down(40, 0))[1], Math.sin(15 * deg)); near(M.slope
 }
 let dice = 7; const seeded = () => (dice = dice * 16807 % 2147483647) / 2147483647;
 function bot(points, flag, cfg = M.DEFAULTS, map = TEST, replan) {
-  const w = M.world(map, flag, seeded); w.ghosts = []; const log = [], max = Math.sin(15 * deg); let k = 0, stuck = 0;
+  const w = M.world(map, flag, seeded); w.ghosts = []; w.jets = []; const log = [], max = Math.sin(15 * deg); let k = 0, stuck = 0;
   for (let i = 0; i < 240 * 400 && !w.done && !log.includes('respawn'); i++) {
     let [x, y, until] = points[k]; let ex = x + .5 - w.x, ey = y + .5 - w.y;
     if (until ? log.includes(until) : Math.hypot(ex, ey) < .3 && k < points.length - 1) { k++; continue; }
@@ -239,6 +239,12 @@ console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w
   assert.deepEqual(go(3).log.slice(0, 3), ['ghost', 'fall', 'caught']); assert.ok(!go(3, w => { w.shield = 9; }).log.includes('fall'));
   assert.ok(!go(4, w => { w.x = 8.5; }).log.includes('fall'), 'ghost after a flag');
 }
+{ // Lava burns but its rim is safe, the star crosses it; a jet warns first and leaves time to pass; smoke only hides
+  const map = ['##########', '#S.~~V...#', '##########'], go = (x, t, set) => { const w = M.world(map), log = []; w.x = x; set?.(w); let soon = false; for (let i = 0; i < t * 240; i++) { M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); soon ||= w.jets[0].soon; if (log.length) break; } return { w, log, soon }; };
+  assert.deepEqual(go(4, .1).log, ['fall', 'burn']); assert.deepEqual(go(3.1, 1).log, []); assert.deepEqual(go(4, 1, w => { w.shield = 9; }).log, []);
+  const j = go(6.5 - 1, 5, w => { w.jets[0].off = 0; }); assert.deepEqual(j.log, ['fall', 'burn']); assert.ok(j.soon && j.w.time > 2.7, 'jet warns');
+  const f = go(8, 1).w; f.effect = null; f.t[1][8] = 'C'; f.x = 8.5; M.step(f, [0, 0], 1 / 240, M.DEFAULTS); assert.equal(f.effect.name, 'smoke');
+}
 { // Gates: hold the marble while shut, let it through when open, never close on it
   const map = ['#########', '#S..M...#', '#...M...#', '#########'], w = M.world(map); let held = 0;
   assert.equal(w.gates.length, 1); w.gates[0].off = M.OPEN; // starts shut
@@ -250,13 +256,13 @@ console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w
 const { LEVELS, WORLDS, PER } = await import('../docs/js/games/marble-levels.js');
 const spots = (m, ch) => m.flatMap((r, y) => [...r].flatMap((c, x) => c === ch ? [[x, y]] : []));
 function way(m, from, to, open = '') { // cheapest walk over tile centres, keeping away from holes where it can
-  const at = (x, y) => m[y]?.[x] ?? '#', id = (x, y) => y * 100 + x, ok = c => !'#XToB'.includes(c) || open.includes(c), cost = { [id(...from)]: 0 }, prev = {}, todo = [from], done = new Set();
+  const at = (x, y) => m[y]?.[x] ?? '#', id = (x, y) => y * 100 + x, ok = c => !'#XToB~'.includes(c) || open.includes(c), cost = { [id(...from)]: 0 }, prev = {}, todo = [from], done = new Set();
   while (todo.length) {
     todo.sort((a, b) => cost[id(...b)] - cost[id(...a)]); const [x, y] = todo.pop(), i = id(x, y); if (done.has(i)) continue; done.add(i);
     if (x === to[0] && y === to[1]) { const p = [[x, y]]; while (prev[id(...p[0])]) p.unshift(prev[id(...p[0])]); return p; }
     const door = '123'.includes(at(x, y)) && spots(m, at(x, y)).find(([a, b]) => a !== x || b !== y);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], ...(door ? [[door[0] - x, door[1] - y]] : [])]) { const X = x + a, Y = y + b, j = id(X, Y); if (!ok(at(X, Y))) continue;
-      const c = cost[i] + 1 + [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([p, q]) => at(X + p, Y + q) === 'o').length * .6 + ('DH'.includes(at(X, Y)) ? 4 : at(X, Y) === '@' || at(X, Y - 1) === '@' || at(X, Y) === '%' || at(X - 1, Y) === '%' ? 6 : 0); if (!(cost[j] <= c)) { cost[j] = c; prev[j] = [x, y]; todo.push([X, Y]); } }
+      const c = cost[i] + 1 + [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([p, q]) => 'o~'.includes(at(X + p, Y + q))).length * .6 + ('DHC'.includes(at(X, Y)) ? 4 : at(X, Y) === 't' ? 1 : at(X, Y) === '@' || at(X, Y - 1) === '@' || at(X, Y) === '%' || at(X - 1, Y) === '%' ? 6 : 0); if (!(cost[j] <= c)) { cost[j] = c; prev[j] = [x, y]; todo.push([X, Y]); } }
   }
 }
 // Only the corners of a walk: straight stretches are rolled in one go.
