@@ -225,6 +225,13 @@ console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w
   for (const { name, map } of LEVELS) { const w = M.world(map, null, seeded), all = w.far[w.start[1]][w.start[0]];
     for (const t of w.twisters) for (let i = 0; i < 40; i++) { Object.assign(w, { x: t.hx, y: t.hy, lift: M.LIFT }); M.step(w, [0, 0], 1 / 240, M.DEFAULTS); assert.ok(w.far[Math.floor(w.y)][Math.floor(w.x)] >= all * .4, name + ': dropped near the goal'); } }
 }
+{ // Ice keeps the speed and steers weakly; thin floor carries a rolling marble, drops a resting one, and freezes over again
+  const roll = c => { const w = M.world(['#'.repeat(40), '#S' + c.repeat(37) + '#', '#'.repeat(40)]); w.x = 3.5; w.vx = 5; for (let i = 0; i < 240; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS); return w; };
+  near(roll('i').vx, 5, 1e-9); assert.ok(roll('.').vx < 4);
+  const map = ['##########', '#S..tt...#', '##########'], go = (vx, t, x = 3.5) => { const w = M.world(map), log = []; w.x = x; w.vx = vx; for (let i = 0; i < t * 240; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); return { w, log }; };
+  assert.ok(!go(5, .8).log.includes('fall') && go(5, .8).log.includes('crack')); assert.ok(go(0, 1, 4.5).log.includes('fall'));
+  const w = go(5, .8).w; assert.ok(w.thin[0].age > M.CRACK); for (let i = 0; i < 240 * 5; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS); assert.equal(w.thin[0].age, 0);
+}
 { // Gates: hold the marble while shut, let it through when open, never close on it
   const map = ['#########', '#S..M...#', '#...M...#', '#########'], w = M.world(map); let held = 0;
   assert.equal(w.gates.length, 1); w.gates[0].off = M.OPEN; // starts shut

@@ -130,26 +130,41 @@ export function brickTop(x, y, q) {
 
 /** Paints floor and walls at q pixels per cell. Returns the layers and the spots for flower pots on wide walls. */
 const GARDEN = ['#2E7D3A', '#3F9A48', '#58B35A', '#7CCB6B', '#256B37'];
-export function paintBoard(w, q, garden) {
+const FROST = ['#8FD0F0', '#6BB9E4', '#B9E6F8', '#4C9FD0', '#E4F6FD'];
+// A flat ice facet: an irregular shard.
+function shard(g, x, y, r, a, c) { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 4; k++) { const b = a + k * 1.57 + (k % 2) * .4, d = r * (k % 2 ? .55 : 1); g.lineTo(x + Math.cos(b) * d, y + Math.sin(b) * d); } g.closePath(); g.fill(); }
+export function paintBoard(w, q, theme) {
+  const garden = theme === 'Hedge garden', ice = theme === 'Ice palace', ink = ice ? '28,58,104' : '82,42,14';
   const at = (x, y) => w.t[y]?.[x];
   const layer = (f, m = 0, part = 1) => { const full = q; { const q = full * part; const c = document.createElement('canvas'); c.width = (w.w + m * 2) * q; c.height = (w.h + m * 2) * q; const g = c.getContext('2d'); g.scale(q, q); g.translate(m, m); f(g); return { c, m, q }; } };
   const wall = outline((x, y) => at(x, y) === '#', w.w, w.h, .2), bricks = {};
   const inside = (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h;
 
   const floor = layer(g => {
-    g.fillStyle = garden ? '#4C9848' : '#2C6A4A'; g.fillRect(-LAWN, -LAWN, w.w + LAWN * 2, w.h + LAWN * 2); // lawn around the courtyard
+    g.fillStyle = ice ? '#E6F0F7' : garden ? '#4C9848' : '#2C6A4A'; g.fillRect(-LAWN, -LAWN, w.w + LAWN * 2, w.h + LAWN * 2); // lawn around the courtyard
     for (let y = -LAWN; y < w.h + LAWN; y++) for (let x = -LAWN; x < w.w + LAWN; x++) if (!inside(x, y)) {
-      for (let k = 0; k < 7; k++) leaf(g, x + hash(x, y, k), y + hash(x, y, k + 9), hash(x, y, k + 20) * TAU, .22 + hash(x, y, k + 30) * .3, (garden ? ['#5FA84E', '#3F8A45', '#7DBE5C'] : ['#37805A', '#245A3F', '#458F63'])[k % 3]);
-      if (hash(x, y, 50) < .22) flower(g, x + .5, y + .5, .2 + hash(x, y, 51) * .12, ...BLOOMS[Math.floor(hash(x, y, 52) * 4)]);
+      for (let k = 0; k < 7; k++) leaf(g, x + hash(x, y, k), y + hash(x, y, k + 9), hash(x, y, k + 20) * TAU, .22 + hash(x, y, k + 30) * .3, (ice ? ['#F7FBFE', '#D3E4F0', '#FFFFFF'] : garden ? ['#5FA84E', '#3F8A45', '#7DBE5C'] : ['#37805A', '#245A3F', '#458F63'])[k % 3]);
+      if (ice) { if (hash(x, y, 50) < .2) pine(g, x + .5, y + .5, .5 + hash(x, y, 51) * .25); } else if (hash(x, y, 50) < .22) flower(g, x + .5, y + .5, .2 + hash(x, y, 51) * .12, ...BLOOMS[Math.floor(hash(x, y, 52) * 4)]);
     }
     // A clipped hedge with coral flowers runs around the courtyard.
     const ring = []; for (let k = -1; k <= w.w; k += .3) ring.push([k, -.75], [k, w.h + .8]); for (let k = -1; k <= w.h; k += .3) ring.push([-.75, k], [w.w + .75, k]);
-    for (const [r, c, o] of [[.52, 'rgba(8,40,26,.45)', .14], [.46, '#1F5E3C', 0], [.36, '#2F7F4C', -.07], [.2, '#4FA564', -.14]]) { g.fillStyle = c; ring.forEach(([x, y], i) => { const n = hash(i, 7) - .5; g.beginPath(); g.arc(x + o + n * .12, y + o + n * .1, r * (.9 + hash(i, 8) * .25), 0, TAU); g.fill(); }); }
-    ring.forEach(([x, y], i) => { if (hash(i, 9) < .3) flower(g, x + hash(i, 10) * .5 - .25, y + hash(i, 11) * .5 - .25, .13, ...(garden ? ['#9A6BE0', '#D9C2FF'] : ['#FF6F4E', '#FFA98A'])); });
-    g.fillStyle = garden ? '#EFE3CB' : '#EED9B2'; g.fillRect(.2, .2, w.w - .4, w.h - .4);
+    for (const [r, c, o] of ice ? [[.52, 'rgba(40,80,130,.3)', .14], [.46, '#B4CDE0', 0], [.36, '#DDEAF4', -.07], [.2, '#FFFFFF', -.14]] : [[.52, 'rgba(8,40,26,.45)', .14], [.46, '#1F5E3C', 0], [.36, '#2F7F4C', -.07], [.2, '#4FA564', -.14]]) { g.fillStyle = c; ring.forEach(([x, y], i) => { const n = hash(i, 7) - .5; g.beginPath(); g.arc(x + o + n * .12, y + o + n * .1, r * (.9 + hash(i, 8) * .25), 0, TAU); g.fill(); }); }
+    if (!ice) ring.forEach(([x, y], i) => { if (hash(i, 9) < .3) flower(g, x + hash(i, 10) * .5 - .25, y + hash(i, 11) * .5 - .25, .13, ...(garden ? ['#9A6BE0', '#D9C2FF'] : ['#FF6F4E', '#FFA98A'])); });
+    g.fillStyle = ice ? '#DCE8F1' : garden ? '#EFE3CB' : '#EED9B2'; g.fillRect(.2, .2, w.w - .4, w.h - .4);
     for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
       const c = at(x, y); if (c === '#') continue;
-      if (garden) { // raked gravel, a stepping stone here and there
+      if (ice) { // trodden snow, and sheets of polished ice with a snowy rim
+        if (c !== 'i') {
+          for (let k = 0; k < 7; k++) { g.fillStyle = k % 2 ? 'rgba(255,255,255,.6)' : 'rgba(150,180,208,.2)'; g.beginPath(); g.ellipse(x + hash(x, y, k + 60), y + hash(x, y, k + 90), .16, .06, hash(x, y, k) * 3, 0, TAU); g.fill(); }
+          for (let k = 0; k < 5; k++) { g.fillStyle = 'rgba(120,160,200,.45)'; g.fillRect(x + hash(x, y, k + 20), y + hash(x, y, k + 30), .03, .03); }
+        } else {
+          g.fillStyle = '#8CCDEB'; g.fillRect(x - .005, y - .005, 1.01, 1.01);
+          for (let k = 0; k < 3; k++) shard(g, x + hash(x, y, k + 40), y + hash(x, y, k + 43), .5, hash(x, y, k + 46) * 3, k % 2 ? 'rgba(255,255,255,.12)' : 'rgba(40,120,180,.1)');
+          g.save(); g.beginPath(); g.rect(x, y, 1, 1); g.clip(); g.strokeStyle = 'rgba(255,255,255,.55)'; for (const [o, lw] of [[.1, .12], [.34, .04]]) { g.lineWidth = lw; const u = ((x + y) % 3) * .33 + o; g.beginPath(); g.moveTo(x + u - .6, y + 1.1); g.lineTo(x + u + .5, y - .1); g.stroke(); } g.restore(); // reflections
+          g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = .018; g.beginPath(); g.arc(x + hash(x, y, 70), y + hash(x, y, 71) + .5, .5, 4, 5.1); g.stroke(); // skate marks
+          for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!'i#Bo'.includes(at(x + a, y + b))) for (let k = 0; k < 7; k++) { const u = k / 6; g.fillStyle = '#EEF5FA'; g.beginPath(); g.arc(x + (a ? (a > 0 ? 1 : 0) : u), y + (b ? (b > 0 ? 1 : 0) : u), .07 + hash(x, y, k + 80) * .06, 0, TAU); g.fill(); }
+        }
+      } else if (garden) { // raked gravel, a stepping stone here and there
         for (let k = 0; k < 26; k++) { g.fillStyle = ['rgba(150,122,86,.3)', 'rgba(255,255,255,.65)', 'rgba(190,165,128,.45)'][k % 3]; g.beginPath(); g.ellipse(x + hash(x, y, k + 60), y + hash(x, y, k + 90), .035, .024, hash(x, y, k) * 3, 0, TAU); g.fill(); }
         if (c === '.' && (x * 2 + y * 3) % 7 === 0) for (const [o, col] of [[.03, 'rgba(120,92,58,.28)'], [0, '#DDD3C0'], [-.015, '#E8DFCE']]) { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, d = .3 + hash(x, y, k + 40) * .07 + Math.min(0, o); g.lineTo(x + .5 + o + Math.cos(a) * d, y + .5 + o + Math.sin(a) * d * .85); } g.closePath(); g.fill(); }
         for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x + a, y + b) === '#') for (let k = 0; k < 5; k++) { const u = hash(x, y, k + a * 3 + b * 5 + 20); leaf(g, x + (a ? (a > 0 ? 1 : 0) : u), y + (b ? (b > 0 ? 1 : 0) : u), Math.atan2(-b, -a) + (hash(x, y, k + 31) - .5) * 1.4, .13 + hash(x, y, k + 33) * .1, GARDEN[k % 4]); } // grass along the hedge
@@ -165,18 +180,23 @@ export function paintBoard(w, q, garden) {
         g.fillStyle = '#EED9B2'; g.beginPath(); g.arc(0, 0, .07, 0, TAU); g.fill(); g.restore();
       }
       }
-      if (c === 'o') { const s = g.createRadialGradient(x + .5, y + .5, .36, x + .5, y + .5, .52); s.addColorStop(0, '#A9743F'); s.addColorStop(.5, '#C99B62'); s.addColorStop(1, 'rgba(201,155,98,0)'); g.fillStyle = s; g.fillRect(x, y, 1, 1); }
+      if (c === 'o') { const s = g.createRadialGradient(x + .5, y + .5, .36, x + .5, y + .5, .52); for (const [k, col] of ice ? [[0, '#5B93BE'], [.5, '#9CC4DF'], [1, 'rgba(156,196,223,0)']] : [[0, '#A9743F'], [.5, '#C99B62'], [1, 'rgba(201,155,98,0)']]) s.addColorStop(k, col); g.fillStyle = s; g.fillRect(x, y, 1, 1); }
     }
     // Shadow the walls throw to the lower right, then a soft dark seam where wall meets floor. shadowOffset is in pixels.
     g.save(); g.beginPath(); g.rect(.2, .2, w.w - .4, w.h - .4); g.clip();
-    for (const [o, b, a] of [[.2, .1, .34], [.02, .16, .42]]) { g.shadowColor = `rgba(82,42,14,${a})`; g.shadowBlur = b * q; g.shadowOffsetX = o * q; g.shadowOffsetY = o * 1.15 * q; g.fillStyle = '#1B6B68'; wall.trace(g); g.fill(); }
+    for (const [o, b, a] of [[.2, .1, .34], [.02, .16, .42]]) { g.shadowColor = `rgba(${ink},${a})`; g.shadowBlur = b * q; g.shadowOffsetX = o * q; g.shadowOffsetY = o * 1.15 * q; g.fillStyle = '#1B6B68'; wall.trace(g); g.fill(); }
     g.restore();
   }, LAWN);
   const side = a => layer(g => { g.fillStyle = a; wall.trace(g); g.fill(); }, 0, .5); // plain colour: half the pixels will do
   const pots = [];
   const top = layer(g => {
     g.save(); wall.trace(g); g.clip();
-    if (garden) { // clipped hedge: dark at the rim, leaves catching the light in the middle
+    if (ice) { // blocks of blue ice with a cap of snow
+      g.fillStyle = '#6BB9E4'; g.fillRect(0, 0, w.w, w.h);
+      for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) if (at(x, y) === '#') for (let k = 0; k < 9; k++) shard(g, x + hash(x, y, k), y + hash(x, y, k + 10), .2 + hash(x, y, k + 20) * .3, hash(x, y, k + 30) * TAU, FROST[k % 5] + (k % 5 === 4 ? '88' : 'AA'));
+      wall.trace(g); g.strokeStyle = 'rgba(30,96,150,.55)'; g.lineWidth = .3; g.stroke(); wall.trace(g); g.strokeStyle = '#F4FAFE'; g.lineWidth = .15; g.stroke();
+      for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) if (at(x, y) === '#' && hash(x, y, 95) < .6) { g.fillStyle = 'rgba(248,252,255,.92)'; for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(x + .3 + hash(x, y, k + 96) * .4, y + .3 + hash(x, y, k + 99) * .4, .2, .13, 0, 0, TAU); g.fill(); } }
+    } else if (garden) { // clipped hedge: dark at the rim, leaves catching the light in the middle
       g.fillStyle = '#2E7D3A'; g.fillRect(0, 0, w.w, w.h);
       for (let n = 0; n < 3; n++) for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) if (at(x, y) === '#') for (let k = 0; k < 13; k++) leaf(g, x + hash(x, y, k + n * 40), y + hash(x, y, k + n * 40 + 15), hash(x, y, k + n * 40 + 30) * TAU, .15 + hash(x, y, k + n * 9) * .12, GARDEN[[4, 0, 1, 1, 2, 2, 3][(k + n * 2) % 7]]);
       wall.trace(g); g.strokeStyle = 'rgba(14,60,30,.4)'; g.lineWidth = .34; g.stroke(); wall.trace(g); g.strokeStyle = 'rgba(14,60,30,.35)'; g.lineWidth = .16; g.stroke();
@@ -188,10 +208,11 @@ export function paintBoard(w, q, garden) {
     wall.trace(g); g.strokeStyle = '#1E8A83'; g.lineWidth = .13; g.stroke();
     }
     g.restore();
-    wall.trace(g); g.strokeStyle = garden ? 'rgba(205,255,150,.6)' : 'rgba(190,255,240,.55)'; g.lineWidth = .03; g.stroke();
+    wall.trace(g); g.strokeStyle = ice ? '#FFFFFF' : garden ? 'rgba(205,255,150,.6)' : 'rgba(190,255,240,.55)'; g.lineWidth = .03; g.stroke();
     for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
       const c = at(x, y);
-      if (c === '#' && garden) {
+      if (c === '#' && ice) { if (x % 3 === 0 && y % 3 === 0 && hash(x, y, 81) < .2) pots.push([x + .5, y + .5, 9]); }
+      else if (c === '#' && garden) {
         if (x % 3 === 0 && y % 3 === 0 && hash(x, y, 81) < .2) pots.push([x + .5, y + .5, Math.floor(hash(x, y, 80) * 4)]);
         else if (hash(x, y, 82) < .4) flower(g, x + .3 + hash(x, y, 83) * .4, y + .3 + hash(x, y, 84) * .4, .1, ...(hash(x, y, 85) < .5 ? ['#FFFFFF', '#FFE9A8'] : ['#FF8FB8', '#FFD9E6']));
       } else if (c === '#') {
@@ -201,7 +222,7 @@ export function paintBoard(w, q, garden) {
       }
     }
   });
-  return { floor, low: side(garden ? '#123D22' : '#0D3F42'), high: side(garden ? '#256B37' : '#166460'), top, pots, bricks };
+  return { floor, low: side(ice ? '#1D5C8C' : garden ? '#123D22' : '#0D3F42'), high: side(ice ? '#3E93C6' : garden ? '#256B37' : '#166460'), top, pots, bricks };
 }
 
 // ---------- moving parts; ctx is in cells ----------
@@ -224,12 +245,12 @@ export function belt(ctx, w, x, y, c, t) {
   }
   ctx.restore();
 }
-export function hole(ctx, x, y, r, sx, sy) { // sx, sy: which way the depth leans
+export function hole(ctx, x, y, r, sx, sy, cold) { // sx, sy: which way the depth leans
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.clip();
-  ['#8A5930', '#6A4122', '#452814', '#26140A', '#0C0604'].forEach((c, k) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x - sx * k * .28 + .02 * k, y - sy * k * .28 + .025 * k, r * (1.02 - k * .05), 0, TAU); ctx.fill(); });
+  (cold ? ['#5E9CC6', '#3A749F', '#1F4B70', '#0F2A44', '#050F1C'] : ['#8A5930', '#6A4122', '#452814', '#26140A', '#0C0604']).forEach((c, k) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x - sx * k * .28 + .02 * k, y - sy * k * .28 + .025 * k, r * (1.02 - k * .05), 0, TAU); ctx.fill(); });
   ctx.restore();
   ctx.lineWidth = .035; ctx.strokeStyle = 'rgba(255,240,205,.9)'; ctx.beginPath(); ctx.arc(x, y, r + .01, .35, 2.2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(90,50,20,.55)'; ctx.beginPath(); ctx.arc(x, y, r + .01, 3.4, 5.6); ctx.stroke();
+  ctx.strokeStyle = cold ? 'rgba(28,58,104,.6)' : 'rgba(90,50,20,.55)'; ctx.beginPath(); ctx.arc(x, y, r + .01, 3.4, 5.6); ctx.stroke();
 }
 export function rangoli(ctx, x, y, t) {
   ctx.save(); ctx.translate(x, y);
@@ -299,6 +320,38 @@ export function springTop(ctx, [x, y, w, h], k, t) {
   ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.roundRect(-l + .14, -.38, l * 2 - .28, .08, .04); ctx.fill(); ctx.restore();
 }
 export const TONES = { dizzy: ['#6B2FA0', '#A65BE0', '#F0D9FF'], heavy: ['#2E3440', '#69748A', '#E3E9F2'], light: ['#2B86B8', '#7CD0F2', '#FFFFFF'] };
+/** Thin floor over dark water. age 0 whole, up to CRACK cracking, then open until it freezes again (part = how far frozen over). */
+export function thinIce(ctx, x, y, age, crack, freeze) {
+  const broken = age > crack, h = (k, l = 0) => hash(x, y, k + 300, l);
+  ctx.fillStyle = '#0E3B5C'; ctx.fillRect(x, y, 1.005, 1.005);
+  if (broken) {
+    const g = ctx.createRadialGradient(x + .5, y + .5, .1, x + .5, y + .5, .75); g.addColorStop(0, '#062238'); g.addColorStop(1, '#1B5C85'); ctx.fillStyle = g; ctx.fillRect(x, y, 1.005, 1.005);
+    const back = Math.max(0, (age - freeze + 1) / 1); // the last second closes it again
+    for (let k = 0; k < 5; k++) shard(ctx, x + .15 + h(k) * .7, y + .15 + h(k, 1) * .7 + Math.sin(age * 2 + k) * .03, .13 + h(k, 2) * .1 + back * .35, h(k, 3) * 6 + age * .2, k % 2 ? '#BCE4F5' : '#93CDE8');
+    if (back) { ctx.fillStyle = `rgba(150,208,232,${back * .8})`; ctx.fillRect(x, y, 1.005, 1.005); }
+    return;
+  }
+  ctx.fillStyle = 'rgba(110,184,216,.8)'; ctx.fillRect(x, y, 1.005, 1.005);
+  for (let k = 0; k < 4; k++) { ctx.strokeStyle = 'rgba(230,248,255,.5)'; ctx.lineWidth = .02; ctx.beginPath(); ctx.arc(x + h(k), y + h(k, 1), .05 + h(k, 2) * .07, 0, TAU); ctx.stroke(); } // trapped bubbles
+  const k1 = age / crack, n = 4 + Math.floor(k1 * 5); ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) { // fine cracks show it is thin; they shoot out when it gives way
+    let a = i / n * TAU + h(i, 4), px = x + .5, py = y + .5; ctx.strokeStyle = k1 ? '#FFFFFF' : 'rgba(240,250,255,.75)'; ctx.lineWidth = .02 + k1 * .035; ctx.beginPath(); ctx.moveTo(px, py);
+    for (let j = 0; j < 3; j++) { a += (h(i, j + 5) - .5) * 1.2; px = Math.max(x, Math.min(x + 1, px + Math.cos(a) * (.1 + k1 * .1))); py = Math.max(y, Math.min(y + 1, py + Math.sin(a) * (.1 + k1 * .1))); ctx.lineTo(px, py); } ctx.stroke();
+  }
+}
+/** Snowy fir from above. */
+export function pine(ctx, x, y, r) {
+  ctx.fillStyle = 'rgba(40,80,130,.28)'; ctx.beginPath(); ctx.arc(x + r * .3, y + r * .35, r * .9, 0, TAU); ctx.fill();
+  for (const [k, c] of [[1, '#2B6B62'], [.74, '#3C8878'], [.5, '#CFE6EC'], [.28, '#FFFFFF']]) { ctx.fillStyle = c; ctx.beginPath(); for (let i = 0; i < 18; i++) { const a = i / 18 * TAU + k * 3, d = r * k * (i % 2 ? .68 : 1); ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } ctx.closePath(); ctx.fill(); }
+}
+/** Cluster of ice crystals that glints now and then. */
+export function crystal(ctx, x, y, t) {
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TAU + hash(x, y, i) * .5, l = .32 + hash(x, y, i + 9) * .2, cx = Math.cos(a), cy = Math.sin(a), tip = [x + cx * l, y + cy * l];
+    for (const [s, c] of [[1, '#4CA6DA'], [-1, '#D5F1FC']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + cx * l * .6 - cy * .1 * s, y + cy * l * .6 + cx * .1 * s); ctx.lineTo(...tip); ctx.closePath(); ctx.fill(); }
+  }
+  const g = Math.max(0, Math.sin(t * 1.3 + x * 3)) ** 12; if (g > .05) { ctx.strokeStyle = `rgba(255,255,255,${g})`; ctx.lineWidth = .04; ctx.beginPath(); ctx.moveTo(x - .3 * g, y); ctx.lineTo(x + .3 * g, y); ctx.moveTo(x, y - .3 * g); ctx.lineTo(x, y + .3 * g); ctx.stroke(); }
+}
 /** One height slice of a sliding garden gate; z = 1 is the top. g.k: 0 shut, 1 open. */
 export function gate(ctx, g, z, t) {
   const up = g.b > g.a, long = Math.max(g.a, g.b), len = long / 2 * (1 - g.k * .86);
@@ -329,15 +382,15 @@ export function token(ctx, x, y, t, name) {
   ctx.restore();
 }
 /** Funnel of dust: wider rings the higher they are, each lagging a little behind. */
-export function twister(ctx, x, y, t) {
-  const s = ctx.createRadialGradient(x, y, .1, x, y, .85); s.addColorStop(0, 'rgba(90,55,25,.5)'); s.addColorStop(1, 'rgba(90,55,25,0)'); ctx.fillStyle = s; ctx.beginPath(); ctx.ellipse(x, y + .06, .85, .6, 0, 0, TAU); ctx.fill();
+export function twister(ctx, x, y, t, snow) {
+  const s = ctx.createRadialGradient(x, y, .1, x, y, .85); const ink = snow ? '28,58,104' : '90,55,25'; s.addColorStop(0, `rgba(${ink},.5)`); s.addColorStop(1, `rgba(${ink},0)`); ctx.fillStyle = s; ctx.beginPath(); ctx.ellipse(x, y + .06, .85, .6, 0, 0, TAU); ctx.fill();
   ctx.lineCap = 'round';
   for (let i = 0; i < 11; i++) {
     const k = i / 10, r = .16 + k * .56, cx = x + Math.sin(t * 2.4 - k * 2.4) * .16 * k, cy = y - k * 1.15;
-    ctx.fillStyle = `rgba(${Math.round(196 + k * 40)},${Math.round(160 + k * 58)},${Math.round(116 + k * 80)},.34)`; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * .42, 0, 0, TAU); ctx.fill();
-    for (let j = 0; j < 2; j++) { const a = t * (9 - k * 3) + i * 1.3 + j * Math.PI; ctx.strokeStyle = j ? 'rgba(255,250,235,.9)' : 'rgba(142,100,62,.75)'; ctx.lineWidth = .05 + k * .02; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * .42, 0, a, a + 1.7); ctx.stroke(); }
+    ctx.fillStyle = snow ? `rgba(${Math.round(150 + k * 70)},${Math.round(190 + k * 50)},235,.42)` : `rgba(${Math.round(196 + k * 40)},${Math.round(160 + k * 58)},${Math.round(116 + k * 80)},.34)`; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * .42, 0, 0, TAU); ctx.fill();
+    for (let j = 0; j < 2; j++) { const a = t * (9 - k * 3) + i * 1.3 + j * Math.PI; ctx.strokeStyle = j ? 'rgba(255,250,235,.95)' : snow ? 'rgba(70,130,190,.75)' : 'rgba(142,100,62,.75)'; ctx.lineWidth = .05 + k * .02; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * .42, 0, a, a + 1.7); ctx.stroke(); }
   }
-  for (let i = 0; i < 6; i++) { const a = t * 6 + i * 1.05, k = (t * .7 + i / 6) % 1, r = .3 + k * .5; ctx.fillStyle = ['#7FA35A', '#B9824C', '#E0A24A'][i % 3]; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r, y - k * 1.1 + Math.sin(a) * r * .4, .07, .035, a, 0, TAU); ctx.fill(); }
+  for (let i = 0; i < 6; i++) { const a = t * 6 + i * 1.05, k = (t * .7 + i / 6) % 1, r = .3 + k * .5; ctx.fillStyle = snow ? '#FFFFFF' : ['#7FA35A', '#B9824C', '#E0A24A'][i % 3]; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r, y - k * 1.1 + Math.sin(a) * r * .4, .07, .035, a, 0, TAU); ctx.fill(); }
 }
 /** up: 0 folded and grey, 1 raised and flying. */
 export function flag(ctx, x, y, t, up) {

@@ -1,8 +1,8 @@
 import { h, icon, fmtTime, calm } from '../util.js';
 import { fx, clink, roll } from '../fx.js';
-import { VIEW, R, HOLE, BLAST, FUSE, SHIELD, LIFT, EFFECTS, DEFAULTS, down, slope, world, step } from './marble-physics.js';
+import { VIEW, R, HOLE, BLAST, FUSE, SHIELD, LIFT, CRACK, FREEZE, EFFECTS, DEFAULTS, down, slope, world, step } from './marble-physics.js';
 import { LEVELS, WORLDS, PER } from './marble-levels.js';
-import { MARBLES, Ball, paintBoard, brickTop, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch, springSide, springTop, gate, token, twister, TONES } from './marble-art.js';
+import { MARBLES, Ball, paintBoard, brickTop, belt, hole, rangoli, flag, star, crate, pot, butterfly, beam, cloud, flash, chunk, scorch, springSide, springTop, gate, thinIce, crystal, token, twister, TONES } from './marble-art.js';
 
 const KEY = 'bt-marble', DT = 1 / 240, PREVIEW = 2.6, TALL = 10.5; // TALL: cells from top to bottom of the screen
 const WALL = 9, LEAN = .026; // walls are a stack of WALL slices; LEAN is how much the top one grows with perspective
@@ -33,7 +33,7 @@ export default function marbleView(exit, stage) {
   const time = h('div', { class: 'mz-time' }, fmtTime(used)), toast = h('div', { class: 'mz-toast', 'aria-live': 'polite' });
   const card = h('div', { class: 'mz-card' });
   const root = h('div', { class: 'mz' }, cv, h('button', { class: 'mz-pause', 'aria-label': 'Pause', onclick: () => pause() }, h('i'), h('i')), time, toast, card);
-  const previews = MARBLES.map(k => new Ball(k));
+  const previews = MARBLES.map(k => new Ball(k)); previews.forEach(p => p.paint());
   const picker = h('div', { class: 'mz-pick', role: 'group', 'aria-label': 'Your marble' }, ...MARBLES.map((k, i) => {
     previews[i].cv.setAttribute('aria-hidden', 'true');
     return h('button', { 'aria-pressed': String(k === kind), onclick: e => {
@@ -132,7 +132,7 @@ export default function marbleView(exit, stage) {
   // ---------- events and particles ----------
   const bit = (x, y, o) => bits.push({ x, y, z: 0, vx: 0, vy: 0, vz: 0, g: 6, size: .08, life: .6, age: 0, spin: Math.random() * 6, color: '#fff', ...o });
   function spray(x, y, n, v, o) { if (calm()) n = Math.ceil(n / 4); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = v * (.3 + Math.random() * .7), q = typeof o === 'function' ? o(i) : o; bit(x, y, { vx: Math.cos(a) * s, vy: Math.sin(a) * s, ...q }); } }
-  const dust = () => ({ color: '#D9B27C', size: .1 + Math.random() * .12, life: .45, g: 0, soft: true, low: true });
+  const dust = () => ({ color: isCold() ? '#FFFFFF' : '#D9B27C', size: .1 + Math.random() * .12, life: .45, g: 0, soft: true, low: true });
   function on(what, v) {
     if (what === 'hit') { clink(v); if (v > .35) { spray(w.x, w.y, 4, 1.2, dust); shake = Math.max(shake, Math.min(.05, v * .03)); } return; }
     if (what === 'boom') {
@@ -151,6 +151,7 @@ export default function marbleView(exit, stage) {
       for (const [bx, by] of v.broke) lump(bx + .5, by + .5, 11, ['#7A3A22', '#C96F48', '#EBA57F'], 1.2);
       return;
     }
+    if (what === 'crack') { clink(.5); spray(w.x, w.y, 4, 1.6, () => ({ color: '#E8F7FF', size: .06, life: .3, g: 0, soft: true, low: true })); return; }
     if (what === 'spring') { sprung[v] = clock; clink(1); fx('good'); shake = Math.max(shake, .12); spray(w.x, w.y, 10, 3, () => ({ color: any(['#FFF3D0', '#FF7A55', '#FFC53D']), size: .09, life: .35, g: 0, soft: true })); return; }
     fx({ lift: 'bad', drop: 'tap', dizzy: 'bad', heavy: 'bad', light: 'great', fuse: 'tap', fall: 'bad', respawn: 'tap', flag: 'great', shield: 'great', goal: 'win' }[what]);
     const party = (x, y, n) => spray(x, y, n, 3.6, () => ({ color: any(['#E8452F', '#FFC53D', '#2FA097', '#E8468A', '#FFF3D0']), size: .1 + Math.random() * .08, vz: 3 + Math.random() * 3, g: 7, life: 1 + Math.random() * .6 }));
@@ -170,12 +171,14 @@ export default function marbleView(exit, stage) {
   }
 
   // ---------- drawing ----------
+  const isCold = () => WORLDS[Math.floor(level / PER)] === 'Ice palace';
   function draw(dt) {
+    const cold = isCold(), ink = cold ? '28,58,104' : '82,42,14';
     const W = root.clientWidth, H = root.clientHeight, dpr = Math.min(devicePixelRatio || 1, sharp);
     if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const near = H / TALL, q = Math.min(96, Math.ceil(near * dpr), Math.floor(Math.sqrt(13e6 / ((w.w + 10) * (w.h + 10))))); // big mazes get coarser tiles, or the phone runs out of memory
-    if (!layers || q !== layerQ) { layers = paintBoard(w, q, WORLDS[Math.floor(level / PER)] === 'Hedge garden'); layerQ = q; }
+    if (!layers || q !== layerQ) { layers = paintBoard(w, q, WORLDS[Math.floor(level / PER)]); layerQ = q; }
     // Preview: the whole maze for a moment, then down to the marble.
     const fit = Math.min(W / (w.w + .6), H / (w.h + .6));
     const z = phase === 'wait' ? 0 : phase === 'preview' ? clamp((since - 1.5) / (PREVIEW - 1.5), 0, 1) : 1, e = z * z * (3 - 2 * z);
@@ -191,7 +194,7 @@ export default function marbleView(exit, stage) {
     // Height above the floor (0..1 = wall height) moves things outward from the screen's middle and along the tilt.
     const at = z1 => { const m = s * dpr * (1 + LEAN * z1); ctx.setTransform(m, 0, 0, m, W * dpr / 2 - cx * m + lean[0] * .24 * z1 * s * dpr, H * dpr / 2 - cy * m + (lean[1] * .24 - .07) * z1 * s * dpr); };
     const put = ({ c, m, q: own }, z1) => { at(z1); ctx.drawImage(c, -m, -m, c.width / own, c.height / own); };
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#245A3F'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = cold ? '#E6F0F7' : '#245A3F'; ctx.fillRect(0, 0, cv.width, cv.height);
     put(layers.floor, 0);
 
     const x0 = Math.floor(cx - vw / 2) - 1, x1 = Math.ceil(cx + vw / 2) + 1, y0 = Math.floor(cy - vh / 2) - 1, y1 = Math.ceil(cy + vh / 2) + 2;
@@ -199,10 +202,11 @@ export default function marbleView(exit, stage) {
     for (const c of scars) scorch(ctx, c.x, c.y, clock - c.at);
     const crates = [], flags = [], bricks = [], springs = [];
     cells((c, x, y) => {
-      if (c === 'o') hole(ctx, x + .5, y + .5, HOLE, lean[0] + (cx - x) * -.02, lean[1] + (cy - y) * -.02 - .1);
+      if (c === 'o') hole(ctx, x + .5, y + .5, HOLE, lean[0] + (cx - x) * -.02, lean[1] + (cy - y) * -.02 - .1, cold);
       else if ('<>^v'.includes(c)) belt(ctx, w, x, y, c, clock);
       else if (c === 'G') rangoli(ctx, x + .5, y + .5, clock);
       else if (c === '*') star(ctx, x + .5, y + .5, clock);
+      else if (c === 't') thinIce(ctx, x, y, w.thin.find(t => t.x === x && t.y === y)?.age || 0, CRACK, FREEZE);
       else if (EFFECTS[c]) token(ctx, x + .5, y + .5, clock, EFFECTS[c].name);
       else if (c === 'B') springs.push([x, y]);
       else if (c === 'T') crates.push([x, y]); else if (c === 'X') bricks.push([x, y]); else if (c === 'F') flags.push([x, y]);
@@ -210,12 +214,12 @@ export default function marbleView(exit, stage) {
     for (const [x, y] of crates) {
       const f = w.fuses.find(a => a.x === x && a.y === y);
       if (f) { const u = (clock * 3) % 1; ctx.fillStyle = `rgba(226,69,43,${.1 + .08 * Math.sin(clock * 18)})`; ctx.beginPath(); ctx.arc(x + .5, y + .5, BLAST, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(226,69,43,.8)'; ctx.lineWidth = .06; ctx.setLineDash([.3, .2]); ctx.lineDashOffset = -u; ctx.stroke(); ctx.setLineDash([]); }
-      ctx.fillStyle = 'rgba(82,42,14,.32)'; ctx.beginPath(); ctx.roundRect(x + .2, y + .24, .9, .88, .12); ctx.fill();
+      ctx.fillStyle = `rgba(${ink},.32)`; ctx.beginPath(); ctx.roundRect(x + .2, y + .24, .9, .88, .12); ctx.fill();
     }
     // Neighbouring spring tiles are one cushion. Looked up in the maze, so it stays whole at the edge of the screen.
     const cushions = springs.filter(([x, y]) => w.t[y][x - 1] !== 'B' && w.t[y - 1][x] !== 'B' || x === x0 || y === y0).map(([x, y]) => { let a = 1, b = 1; while (w.t[y][x + a] === 'B') a++; while (w.t[y + b]?.[x] === 'B') b++; return [x, y, a, b]; });
-    for (const [x, y, a, b] of cushions) { ctx.fillStyle = 'rgba(82,42,14,.34)'; ctx.beginPath(); ctx.roundRect(x + .14, y + .18, a, b, .2); ctx.fill(); }
-    for (const [x, y] of bricks) { ctx.fillStyle = 'rgba(82,42,14,.34)'; ctx.fillRect(x + .12, y + .16, 1.06, 1.02); }
+    for (const [x, y, a, b] of cushions) { ctx.fillStyle = `rgba(${ink},.34)`; ctx.beginPath(); ctx.roundRect(x + .14, y + .18, a, b, .2); ctx.fill(); }
+    for (const [x, y] of bricks) { ctx.fillStyle = `rgba(${ink},.34)`; ctx.fillRect(x + .12, y + .16, 1.06, 1.02); }
     shadow();
     for (let i = 0; i < WALL; i++) put(i < WALL * .55 ? layers.low : layers.high, i / WALL);
     for (const [x, y] of crates) {
@@ -228,19 +232,24 @@ export default function marbleView(exit, stage) {
     for (const g of w.gates) if (g.x + g.a > x0 && g.x < x1 && g.y + g.b > y0 && g.y < y1) gate(ctx, g, 1, clock);
     for (const c of cushions) { let k = 0; for (let y = c[1]; y < c[1] + c[3]; y++) for (let x = c[0]; x < c[0] + c[2]; x++) k = Math.max(k, 1 - (clock - (sprung[[x, y]] ?? -9)) / .5); springTop(ctx, c, k, clock); }
     for (const [x, y] of bricks) ctx.drawImage(layers.bricks[x + ',' + y] ||= brickTop(x, y, layerQ), x, y, 1.01, 1.01);
-    for (const [x, y, n] of layers.pots) if (x > x0 && x < x1 && y > y0 && y < y1) { at(1); ctx.fillStyle = 'rgba(4,40,42,.4)'; ctx.beginPath(); ctx.arc(x + .1, y + .13, .42, 0, 7); ctx.fill(); at(1.5); pot(ctx, x, y, n, clock); }
+    for (const [x, y, n] of layers.pots) if (x > x0 && x < x1 && y > y0 && y < y1) { at(1); ctx.fillStyle = 'rgba(4,40,42,.4)'; ctx.beginPath(); ctx.arc(x + .1, y + .13, .42, 0, 7); ctx.fill(); at(1.5); cold ? crystal(ctx, x, y, clock) : pot(ctx, x, y, n, clock); }
     for (const [x, y] of crates) {
       const f = w.fuses.find(a => a.x === x && a.y === y); at(.9);
       const [sx, sy] = crate(ctx, x, y, clock, f ? 1 - f.left / FUSE : 0);
       if (f) for (let i = 0; i < 2; i++) bit(sx, sy, { vx: (Math.random() - .5) * 3, vy: (Math.random() - .8) * 3, color: any(['#FFF3C4', '#FFC53D', '#F2762B']), size: .07, life: .3, g: 0, soft: true });
     }
     at(0); particles(true); if (!w.lift) marble();
-    for (const t of w.twisters) if ((!t.gone || (w.lift && Math.hypot(t.x - w.x, t.y - w.y) < 1.5)) && t.x > x0 && t.x < x1 && t.y > y0 && t.y < y1 + 1) twister(ctx, t.x, t.y, clock);
+    for (const t of w.twisters) if ((!t.gone || (w.lift && Math.hypot(t.x - w.x, t.y - w.y) < 1.5)) && t.x > x0 && t.x < x1 && t.y > y0 && t.y < y1 + 1) twister(ctx, t.x, t.y, clock, cold);
     if (w.lift) marble();
     for (const [x, y] of flags) flag(ctx, x + .5, y + .5, clock, w.flag?.[0] === x && w.flag?.[1] === y ? 1 - Math.pow(1 - raised, 3) * Math.cos(raised * 9) : 0);
     cells((c, x, y) => { if (c === 'G') beam(ctx, x + .5, y + .5, clock); });
     particles(false);
-    if (!calm()) { at(2); for (let i = 0; i < 3; i++) butterfly(ctx, i, clock, w.w, w.h); }
+    if (!calm() && !cold) { at(2); for (let i = 0; i < 3; i++) butterfly(ctx, i, clock, w.w, w.h); }
+    if (!calm() && cold) { // snowflakes drift over the screen, nearer ones bigger and faster
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath();
+      for (let i = 0; i < 46; i++) { const n = 1 + i % 3, x = (((i * 173.3 + Math.sin(clock * .7 + i) * 14 - cx * s * n * .06) % W) + W) % W, y = (((i * 97.7 + clock * 16 * n - cy * s * n * .06) % H) + H) % H; ctx.moveTo(x + n, y); ctx.arc(x, y, .7 + n * .55, 0, 7); }
+      ctx.fill();
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const v = ctx.createRadialGradient(cv.width * .45, cv.height * .4, cv.height * .45, cv.width / 2, cv.height / 2, cv.width * .62); v.addColorStop(0, 'rgba(255,236,190,.05)'); v.addColorStop(1, 'rgba(30,14,30,.42)');
     ctx.fillStyle = v; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -272,8 +281,8 @@ export default function marbleView(exit, stage) {
     return [x, y, Math.max(0, r)];
   }
   function shadow() {
-    const [x, y, r] = pose(); if (r < .02 || w.falling || w.lift) return;
-    const g = ctx.createRadialGradient(x + r * .45, y + r * .55, r * .3, x + r * .45, y + r * .55, r * 1.25); g.addColorStop(0, 'rgba(70,35,12,.6)'); g.addColorStop(1, 'rgba(70,35,12,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + r * .45, y + r * .55, r * 1.25, 0, 7); ctx.fill();
+    const ink = isCold() ? '28,58,104' : '70,35,12', [x, y, r] = pose(); if (r < .02 || w.falling || w.lift) return;
+    const g = ctx.createRadialGradient(x + r * .45, y + r * .55, r * .3, x + r * .45, y + r * .55, r * 1.25); g.addColorStop(0, `rgba(${ink},.6)`); g.addColorStop(1, `rgba(${ink},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + r * .45, y + r * .55, r * 1.25, 0, 7); ctx.fill();
     if (kind.solid) return;
     const c = kind.glow, l = ctx.createRadialGradient(x + r * .8, y + r * .95, 0, x + r * .8, y + r * .95, r * .75); l.addColorStop(0, `rgba(${c},.75)`); l.addColorStop(1, `rgba(${c},0)`); // light the glass throws on the floor
     ctx.fillStyle = l; ctx.beginPath(); ctx.arc(x + r * .8, y + r * .95, r * .75, 0, 7); ctx.fill();

@@ -1,6 +1,6 @@
 // Marble physics, no drawing. Positions are in cells (x right, y down); cfg.board is the size of 8 cells in cm.
 export const VIEW = 8;      // cells that cfg.board measures
-export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1, GATE = 5, OPEN = 2.7; // a gate's round in seconds, and how much of it is open
+export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1, GATE = 5, OPEN = 2.7, CRACK = .55, FREEZE = 4.5, ICE = .55; // a gate's round in seconds, and how much of it is open
 // Tiles that change the marble for a while: seconds, and how strongly it reacts to tilt.
 export const EFFECTS = { D: { name: 'dizzy', time: 7, pull: -1 }, H: { name: 'heavy', time: 8, pull: .4 }, L: { name: 'light', time: 8, pull: 1.7 } };
 export const DEFAULTS = { board: 120, friction: 27, bounce: 35 };
@@ -19,8 +19,8 @@ export function slope(d, d0) {
 
 export function world(map, flag, rand = Math.random) {
   const t = map.map(r => [...r]);
-  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], undo: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
-  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
+  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], undo: [], thin: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
+  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === 't') w.thin.push({ x, y, age: 0 }); if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
   t.forEach((row, y) => row.forEach((c, x) => { // neighbouring gate tiles are one gate
     if (c !== 'M' || row[x - 1] === 'M' || t[y - 1]?.[x] === 'M') return;
     let a = 1, b = 1; while (row[x + a] === 'M') a++; while (t[y + b]?.[x] === 'M') b++;
@@ -38,7 +38,7 @@ export function respawn(w) {
   const [x, y] = w.flag || w.start;
   Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, falling: 0, shield: 0, effect: null, lift: 0 });
   for (const [a, b, c] of [...w.taken, ...w.undo]) w.t[b][a] = c; // what you picked up or blew up since the last flag is back
-  w.taken = []; w.undo = []; w.fuses = []; for (const t of w.twisters) t.gone = false;
+  w.taken = []; w.undo = []; w.fuses = []; for (const t of w.twisters) t.gone = false; for (const t of w.thin) t.age = 0;
 }
 // Where a tornado may drop the marble: open floor, some way off, with no hole next to it. Never a free ride:
 // at least 40% of the way is left, and it gains at most 20%.
@@ -68,12 +68,14 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
 
   const m = cfg.board / 100 / VIEW, cell = w.t[Math.floor(w.y)]?.[Math.floor(w.x)]; // metres per cell
   // A solid ball rolling without slipping: 5/7 · g · sin(tilt). Its weight cancels out.
-  const pull = w.effect?.pull ?? 1;
+  // Thin floor: cracks at the first touch, breaks after CRACK seconds, is frozen over again after FREEZE.
+  for (const t of w.thin) if (t.age && (t.age += dt) > FREEZE) t.age = 0;
+  const pull = (w.effect?.pull ?? 1) * (cell === 'i' ? ICE : 1); // ice: weak steering and nothing slows you down
   let ax = 5 / 7 * G * sx * pull / m, ay = 5 / 7 * G * sy * pull / m;
   const belt = !w.shield && BELT[cell];
   if (belt) { ax += (belt[0] * BELT_SPEED / m - w.vx) * BELT_GRIP * Math.abs(belt[0]); ay += (belt[1] * BELT_SPEED / m - w.vy) * BELT_GRIP * Math.abs(belt[1]); }
   w.vx += ax * dt; w.vy += ay * dt;
-  const v = Math.hypot(w.vx, w.vy), drag = cfg.friction / 1000 * G / m * dt; // rolling resistance: constant, and can hold a still marble
+  const v = Math.hypot(w.vx, w.vy), drag = cell === 'i' ? 0 : cfg.friction / 1000 * G / m * dt; // rolling resistance: constant, and can hold a still marble
   if (v <= drag) w.vx = w.vy = 0; else { const k = Math.min(1 - drag / v, 45 / v); w.vx *= k; w.vy *= k; } // 45 cells/s: never more than R per step
   w.x += w.vx * dt; w.y += w.vy * dt;
 
@@ -101,7 +103,10 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   for (let y = Math.floor(w.y) - 1; y < w.y + 1; y++) for (let x = Math.floor(w.x) - 1; x < w.x + 1; x++)
     if (w.t[y]?.[x] === 'F' && Math.hypot(w.x - x - .5, w.y - y - .5) < 1.1 && (w.flag?.[0] !== x || w.flag?.[1] !== y)) { w.flag = [x, y]; w.undo = []; on('flag'); }
   const cx = Math.floor(w.x), cy = Math.floor(w.y), c = w.t[cy][cx], off = Math.hypot(w.x - cx - .5, w.y - cy - .5);
-  if (c === 'o' && off < HOLE && !w.shield) { w.falling = dt; w.hole = [cx + .5, cy + .5]; on('fall'); }
+  const thin = c === 't' && w.thin.find(t => t.x === cx && t.y === cy);
+  if (thin && !thin.age && !w.shield) { thin.age = dt; on('crack'); }
+  if (thin && thin.age > CRACK && !w.shield) { w.falling = dt; w.hole = [w.x, w.y]; on('fall'); }
+  else if (c === 'o' && off < HOLE && !w.shield) { w.falling = dt; w.hole = [cx + .5, cy + .5]; on('fall'); }
   else if (c === '*') { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.shield = SHIELD; if (w.effect?.name !== 'light') w.effect = null; on('shield'); }
   else if (EFFECTS[c] && !(w.shield && c !== 'L')) { w.t[cy][cx] = '.'; w.taken.push([cx, cy, c]); w.effect = { ...EFFECTS[c], left: EFFECTS[c].time }; on(w.effect.name); }
   else if (c === 'G' && off < .45) { w.done = true; on('goal'); }
