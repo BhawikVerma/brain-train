@@ -163,7 +163,7 @@ function home() {
       })),
       h('button', { class: 'btn accent', onclick: () => { workout = preview; preview = newWorkout(); go('#/w/0'); } }, done ? 'Play another' : 'Start workout')),
     h('button', { class: 'hero marble-card', onclick: () => go('#/marble') }, gameIcon({ id: 'marble', color: '#FFC62E' }, 22),
-      h('span', {}, h('b', {}, 'Marble maze'), h('span', { class: 'small muted' }, 'Tilt the marble through three worlds'))),
+      h('span', {}, h('b', {}, 'Marble maze'), h('span', { class: 'small muted' }, 'Tilt the marble through four worlds'))),
     h('div', { class: 'tools fx-row' }, ...['music', 'sound', 'vibration'].map(k => {
       const b = h('button', { class: 'tool', 'aria-pressed': String(on[k]), onclick: () => { toggle(k); b.setAttribute('aria-pressed', String(on[k])); } }, icon(k, 20), k[0].toUpperCase() + k.slice(1));
       return b;

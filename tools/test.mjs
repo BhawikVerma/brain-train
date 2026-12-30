@@ -180,7 +180,7 @@ near(M.slope(M.down(55, 0), M.down(40, 0))[1], Math.sin(15 * deg)); near(M.slope
 }
 let dice = 7; const seeded = () => (dice = dice * 16807 % 2147483647) / 2147483647;
 function bot(points, flag, cfg = M.DEFAULTS, map = TEST, replan) {
-  const w = M.world(map, flag, seeded), log = [], max = Math.sin(15 * deg); let k = 0, stuck = 0;
+  const w = M.world(map, flag, seeded); w.ghosts = []; const log = [], max = Math.sin(15 * deg); let k = 0, stuck = 0;
   for (let i = 0; i < 240 * 400 && !w.done && !log.includes('respawn'); i++) {
     let [x, y, until] = points[k]; let ex = x + .5 - w.x, ey = y + .5 - w.y;
     if (until ? log.includes(until) : Math.hypot(ex, ey) < .3 && k < points.length - 1) { k++; continue; }
@@ -188,7 +188,7 @@ function bot(points, flag, cfg = M.DEFAULTS, map = TEST, replan) {
     stuck = Math.hypot(w.vx, w.vy) < .3 ? stuck + 1 / 240 : 0; // tilts more when it gets nowhere
     const lean = (w.fuses.length ? .3 : .12) + Math.min(.5, stuck * .4) + cfg.friction / 1000 / Math.max(.1, Math.hypot(ex, ey)), s = [ex * lean - w.vx * .08, ey * lean - w.vy * .08].map(v => v / (w.effect?.pull ?? 1)), // enough to overcome friction, and more with a lit fuse nearby
       n = Math.hypot(...s), q = n > max ? max / n : 1;
-    M.step(w, [s[0] * q, s[1] * q], 1 / 240, cfg, e => { log.push(e); if (e === 'drop' && replan) { points = replan(w); k = 0; } });
+    M.step(w, [s[0] * q, s[1] * q], 1 / 240, cfg, e => { log.push(e); if ((e === 'drop' || e === 'portal') && replan) { points = replan(w); k = 0; } });
     const c = w.t[Math.floor(w.y)]?.[Math.floor(w.x)]; assert.ok(c && !'#XTB'.includes(c), `marble inside a wall at ${w.x},${w.y}`);
   }
   return { w, log };
@@ -232,6 +232,13 @@ console.log(`marble: long route ${long.w.time.toFixed(0)} s, TNT route ${short.w
   assert.ok(!go(5, .8).log.includes('fall') && go(5, .8).log.includes('crack')); assert.ok(go(0, 1, 4.5).log.includes('fall'));
   const w = go(5, .8).w; assert.ok(w.thin[0].age > M.CRACK); for (let i = 0; i < 240 * 5; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS); assert.equal(w.thin[0].age, 0);
 }
+{ // Portals keep speed and don't bounce you back; a ghost wakes, catches a resting marble, sleeps on after a flag, and fears the star
+  const p = M.world(['##########', '#S.1#1...#', '##########']), seen = []; for (let i = 0; i < 240 * 1.5; i++) M.step(p, [Math.sin(8 * deg), 0], 1 / 240, M.DEFAULTS, e => seen.push(e));
+  assert.equal(seen.filter(e => e === 'portal').length, 1); assert.ok(p.x > 6);
+  const map = ['############', '#S...Z..F..#', '############'], go = (t, set) => { const w = M.world(map), log = []; set?.(w); for (let i = 0; i < t * 240; i++) M.step(w, [0, 0], 1 / 240, M.DEFAULTS, e => log.push(e)); return { w, log }; };
+  assert.deepEqual(go(3).log.slice(0, 3), ['ghost', 'fall', 'caught']); assert.ok(!go(3, w => { w.shield = 9; }).log.includes('fall'));
+  assert.ok(!go(4, w => { w.x = 8.5; }).log.includes('fall'), 'ghost after a flag');
+}
 { // Gates: hold the marble while shut, let it through when open, never close on it
   const map = ['#########', '#S..M...#', '#...M...#', '#########'], w = M.world(map); let held = 0;
   assert.equal(w.gates.length, 1); w.gates[0].off = M.OPEN; // starts shut
@@ -247,7 +254,8 @@ function way(m, from, to, open = '') { // cheapest walk over tile centres, keepi
   while (todo.length) {
     todo.sort((a, b) => cost[id(...b)] - cost[id(...a)]); const [x, y] = todo.pop(), i = id(x, y); if (done.has(i)) continue; done.add(i);
     if (x === to[0] && y === to[1]) { const p = [[x, y]]; while (prev[id(...p[0])]) p.unshift(prev[id(...p[0])]); return p; }
-    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b, j = id(X, Y); if (!ok(at(X, Y))) continue;
+    const door = '123'.includes(at(x, y)) && spots(m, at(x, y)).find(([a, b]) => a !== x || b !== y);
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], ...(door ? [[door[0] - x, door[1] - y]] : [])]) { const X = x + a, Y = y + b, j = id(X, Y); if (!ok(at(X, Y))) continue;
       const c = cost[i] + 1 + [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([p, q]) => at(X + p, Y + q) === 'o').length * .6 + ('DH'.includes(at(X, Y)) ? 4 : at(X, Y) === '@' || at(X, Y - 1) === '@' || at(X, Y) === '%' || at(X - 1, Y) === '%' ? 6 : 0); if (!(cost[j] <= c)) { cost[j] = c; prev[j] = [x, y]; todo.push([X, Y]); } }
   }
 }
@@ -262,7 +270,8 @@ const times = LEVELS.map(({ name, map }) => {
   // Rooms are 2x2 tiles, 3 apart. As many openings as rooms, minus one, means a single right way; the rest is dead ends.
   let rooms = 0, links = 0, used = 0; const shut = c => '#BX'.includes(c);
   for (let y = 1; y < map.length; y += 3) for (let x = 1; x < wide; x += 3) { rooms++; links += !shut(map[y][x + 2]) + !shut(map[y + 2][x]); used += safe.some(([a, b]) => a >= x && a < x + 2 && b >= y && b < y + 2); }
-  assert.equal(links, rooms - 1, name + ': more than one way'); assert.ok(used / rooms < .6, `${name}: too few dead ends`);
+  const pairs = ['1', '2', '3'].map(d => spots(map, d).length); assert.ok(pairs.every(n => n === 0 || n === 2), name + ': portals come in pairs');
+  assert.equal(links + pairs.filter(Boolean).length, rooms - 1, name + ': more than one way'); assert.ok(used / rooms < .6, `${name}: too few dead ends`);
   assert.ok(run.w.done && !run.log.includes('fall'), `${name}: ${run.log.filter(e => e !== 'hit')}, now at ${run.w.x.toFixed(1)},${run.w.y.toFixed(1)}`);
   let quick = 0;
   if (spots(map, 'T').length) {

@@ -1,6 +1,7 @@
 // Marble physics, no drawing. Positions are in cells (x right, y down); cfg.board is the size of 8 cells in cm.
 export const VIEW = 8;      // cells that cfg.board measures
-export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1, GATE = 5, OPEN = 2.7, CRACK = .55, FREEZE = 4.5, ICE = .55; // a gate's round in seconds, and how much of it is open
+export const R = .28, HOLE = .38, BLAST = 2.5, FUSE = 2, SHIELD = 10, SPRING = 8, LIFT = 1.1, GATE = 5, OPEN = 2.7, CRACK = .55, FREEZE = 4.5, ICE = .55;
+export const GHOST = { speed: 1.4, sees: 5, chase: 9, rest: 6 }; // tiles per second, tiles, seconds, seconds // a gate's round in seconds, and how much of it is open
 // Tiles that change the marble for a while: seconds, and how strongly it reacts to tilt.
 export const EFFECTS = { D: { name: 'dizzy', time: 7, pull: -1 }, H: { name: 'heavy', time: 8, pull: .4 }, L: { name: 'light', time: 8, pull: 1.7 } };
 export const DEFAULTS = { board: 120, friction: 27, bounce: 35 };
@@ -19,8 +20,9 @@ export function slope(d, d0) {
 
 export function world(map, flag, rand = Math.random) {
   const t = map.map(r => [...r]);
-  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], undo: [], thin: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
-  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === 't') w.thin.push({ x, y, age: 0 }); if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
+  const w = { t, w: t[0].length, h: t.length, x: 0, y: 0, vx: 0, vy: 0, flag: null, shield: 0, fuses: [], undo: [], thin: [], doors: {}, door: null, ghosts: [], twisters: [], gates: [], effect: null, lift: 0, rand, falling: 0, done: false, time: 0, falls: 0, taken: [] };
+  t.forEach((row, y) => row.forEach((c, x) => { if (c === 'S') w.start = [x, y]; if (c === 't') w.thin.push({ x, y, age: 0 }); if (c === 'Z') w.ghosts.push({ hx: x + .5, hy: y + .5, x: x + .5, y: y + .5, awake: 0, rest: 0 });
+    if ('123'.includes(c)) t.forEach((r2, b) => r2.forEach((d, a) => { if (d === c && (a !== x || b !== y)) w.doors[[x, y]] = [a, b]; })); if (c === '@' || c === '%') w.twisters.push({ hx: x + .5, hy: y + .5, down: c === '@', x: x + .5, y: y + .5 }); }));
   t.forEach((row, y) => row.forEach((c, x) => { // neighbouring gate tiles are one gate
     if (c !== 'M' || row[x - 1] === 'M' || t[y - 1]?.[x] === 'M') return;
     let a = 1, b = 1; while (row[x + a] === 'M') a++; while (t[y + b]?.[x] === 'M') b++;
@@ -29,7 +31,7 @@ export function world(map, flag, rand = Math.random) {
   // Steps to the goal from every tile, walls and cracked walls closed.
   const goal = t.flatMap((row, y) => row.flatMap((c, x) => c === 'G' ? [[x, y]] : []));
   w.far = t.map(row => row.map(() => 0));
-  for (const q = goal, seen = new Set(goal.map(String)); q.length;) { const [x, y] = q.shift(); for (const n of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (!solid(t[n[1]]?.[n[0]]) && !seen.has(String(n))) { seen.add(String(n)); w.far[n[1]][n[0]] = w.far[y][x] + 1; q.push(n); } }
+  for (const q = goal, seen = new Set(goal.map(String)); q.length;) { const [x, y] = q.shift(); for (const n of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1], ...(w.doors[[x, y]] ? [w.doors[[x, y]]] : [])]) if (!solid(t[n[1]]?.[n[0]]) && !seen.has(String(n))) { seen.add(String(n)); w.far[n[1]][n[0]] = w.far[y][x] + 1; q.push(n); } }
   if (flag && t[flag[1]]?.[flag[0]] === 'F') w.flag = flag;
   respawn(w);
   return w;
@@ -39,6 +41,8 @@ export function respawn(w) {
   Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, falling: 0, shield: 0, effect: null, lift: 0 });
   for (const [a, b, c] of [...w.taken, ...w.undo]) w.t[b][a] = c; // what you picked up or blew up since the last flag is back
   w.taken = []; w.undo = []; w.fuses = []; for (const t of w.twisters) t.gone = false; for (const t of w.thin) t.age = 0;
+  for (const g of w.ghosts) Object.assign(g, { x: g.hx, y: g.hy, awake: 0, rest: 0 });
+  w.door = null;
 }
 // Where a tornado may drop the marble: open floor, some way off, with no hole next to it. Never a free ride:
 // at least 40% of the way is left, and it gains at most 20%.
@@ -64,6 +68,8 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   for (const t of w.twisters) { const k = .5 - .5 * Math.cos(w.time * 1.7); t[t.down ? 'y' : 'x'] = t[t.down ? 'hy' : 'hx'] + k; } // sweeps over both halves of the lane
   if (w.lift) { w.lift += dt; if (w.lift > LIFT) { const [x, y] = landing(w); Object.assign(w, { x: x + .5, y: y + .5, vx: 0, vy: 0, lift: 0 }); on('drop'); } return; }
   if (w.shield) w.shield = Math.max(0, w.shield - dt);
+  for (const g of w.ghosts) haunt(w, g, dt, on);
+  if (w.falling) return;
   if (w.effect && (w.effect.left -= dt) <= 0) w.effect = null;
 
   const m = cfg.board / 100 / VIEW, cell = w.t[Math.floor(w.y)]?.[Math.floor(w.x)]; // metres per cell
@@ -101,8 +107,12 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
 
   // A flag counts anywhere in its lane, not only on its own tile.
   for (let y = Math.floor(w.y) - 1; y < w.y + 1; y++) for (let x = Math.floor(w.x) - 1; x < w.x + 1; x++)
-    if (w.t[y]?.[x] === 'F' && Math.hypot(w.x - x - .5, w.y - y - .5) < 1.1 && (w.flag?.[0] !== x || w.flag?.[1] !== y)) { w.flag = [x, y]; w.undo = []; on('flag'); }
+    if (w.t[y]?.[x] === 'F' && Math.hypot(w.x - x - .5, w.y - y - .5) < 1.1 && (w.flag?.[0] !== x || w.flag?.[1] !== y)) { w.flag = [x, y]; w.undo = []; for (const g of w.ghosts) { g.awake = 0; g.rest = GHOST.rest; } on('flag'); }
   const cx = Math.floor(w.x), cy = Math.floor(w.y), c = w.t[cy][cx], off = Math.hypot(w.x - cx - .5, w.y - cy - .5);
+  // Portals: same colour, other side, same speed. The one you came out of works again once you have left it.
+  if (w.door && w.door !== `${cx},${cy}`) w.door = null;
+  const out = w.doors[[cx, cy]];
+  if (out && !w.door && off < .42) { w.door = String(out); w.x = out[0] + .5; w.y = out[1] + .5; on('portal', c); return; }
   const thin = c === 't' && w.thin.find(t => t.x === cx && t.y === cy);
   if (thin && !thin.age && !w.shield) { thin.age = dt; on('crack'); }
   if (thin && thin.age > CRACK && !w.shield) { w.falling = dt; w.hole = [w.x, w.y]; on('fall'); }
@@ -112,6 +122,15 @@ export function step(w, [sx, sy], dt, cfg, on = () => {}) {
   else if (c === 'G' && off < .45) { w.done = true; on('goal'); }
   const caught = !w.shield && !w.falling && !w.done && w.twisters.find(t => !t.gone && Math.hypot(t.x - w.x, t.y - w.y) < .62);
   if (caught) { caught.gone = true; w.lift = dt; w.effect = null; on('lift'); } // one catch per life, then it has blown itself out
+}
+// Sleeps at home until you come near, then floats after you through walls. Tires, goes home, rests.
+function haunt(w, g, dt, on) {
+  const to = (x, y, v) => { const d = Math.hypot(x - g.x, y - g.y); if (d > 1e-6) { const k = v < 0 ? v * dt / d : Math.min(1, v * dt / d); g.x += (x - g.x) * k; g.y += (y - g.y) * k; } return d; };
+  if (g.awake) {
+    const d = to(w.x, w.y, w.shield ? -GHOST.speed : GHOST.speed); // runs from the star
+    g.awake = Math.max(0, g.awake - dt); if (!g.awake) g.rest = GHOST.rest;
+    if (d < .6 && !w.shield) { w.falling = dt; w.hole = null; on('fall'); on('caught'); }
+  } else if (to(g.hx, g.hy, 2.4) < .05) { g.rest = Math.max(0, g.rest - dt); if (!g.rest && !w.shield && Math.hypot(w.x - g.x, w.y - g.y) < GHOST.sees) { g.awake = GHOST.chase; on('ghost'); } }
 }
 function explode(w, f, on) {
   w.t[f.y][f.x] = '.'; w.undo.push([f.x, f.y, 'T']);
